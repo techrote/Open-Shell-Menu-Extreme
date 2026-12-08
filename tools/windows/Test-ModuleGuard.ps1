@@ -34,7 +34,7 @@ foreach ($name in @('GITHUB_ACTIONS', 'RUNNER_ENVIRONMENT', 'OPEN_SHELL_EXTREME_
     [Environment]::SetEnvironmentVariable($name, $null, 'Process')
 }
 $results = @()
-foreach ($name in @('StartMenuDLL.dll', 'ClassicExplorer64.dll')) {
+foreach ($name in @('StartMenuDLL.dll', 'ClassicExplorer64.dll', 'StartMenuHelper64.dll')) {
     $path = Join-Path $package $name
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Guard specimen is missing: $name" }
     # Resolve imports from the explicit DLL directory and system/application defaults.
