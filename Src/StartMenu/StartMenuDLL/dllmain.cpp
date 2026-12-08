@@ -13,6 +13,8 @@
 #include "resource.h"
 #include "..\Lib\resource.h"
 #include "SettingsUI.h"
+// UXUI-Extreme: every custom panel template is preloaded by LoadDialogEx.
+#include "ExtremeMenuResources.h"
 #include "SkinManager.h"
 #include "uxtheme.h"
 #include "FNVHash.h"
@@ -40,6 +42,7 @@ static int g_LoadDialogs[]=
 	IDD_CUSTOMMENU,0x04000000,
 	IDD_CUSTOMMENU7,0x04000000,
 	IDD_STYLESETTINGS,0x04000000,
+	IDD_EXTREME_WORKSPACE,0x04000000,
 	IDD_CUSTOMLIST,0x04000000,
 	IDD_PROGRESS,0x04000004,
 	0
