@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "dpiAssets": [
+    96,
+    120,
+    144,
+    168,
+    192,
+    216,
+    240
+  ],
+  "families": [
+    {
+      "id": "workshop",
+      "name": "Extreme Workshop",
+      "directory": "Workshop",
+      "description": "Warm utility panels, a small bevel and restrained classic colour.",
+      "fontFamily": "Tahoma",
+      "fontPoints": 9,
+      "density": "compact",
+      "texture": "woven",
+      "textureEnabled": false,
+      "gradientEnabled": true,
+      "heavyBorder": true,
+      "colorways": [
+        {
+          "id": "cobalt",
+          "name": "Cobalt",
+          "surface": "#EEECE5",
+          "secondary": "#DDD9CE",
+          "text": "#242C35",
+          "muted": "#606570",
+          "accent": "#275A80",
+          "accentText": "#FFFFFF",
+          "border": "#73786F",
+          "newSurface": "#E5D7AB"
+        },
+        {
+          "id": "olive",
+          "name": "Olive",
+          "surface": "#ECECDD",
+          "secondary": "#D9DACA",
+          "text": "#2C3227",
+          "muted": "#626753",
+          "accent": "#4B6040",
+          "accentText": "#FFFFFF",
+          "border": "#767D68",
+          "newSurface": "#DDDCAD"
+        },
+        {
+          "id": "oxblood",
+          "name": "Oxblood",
+          "surface": "#EFE8DE",
+          "secondary": "#DED2C5",
+          "text": "#382A29",
+          "muted": "#75605D",
+          "accent": "#793E42",
+          "accentText": "#FFFFFF",
+          "border": "#897168",
+          "newSurface": "#E8D1B1"
+        }
+      ]
+    },
+    {
+      "id": "foundry",
+      "name": "Extreme Foundry",
+      "directory": "Foundry",
+      "description": "Machined dark panels, a thin signal rail and warm industrial accents.",
+      "fontFamily": "Segoe UI",
+      "fontPoints": 10,
+      "density": "compact",
+      "texture": "brushed",
+      "textureEnabled": true,
+      "gradientEnabled": true,
+      "heavyBorder": true,
+      "colorways": [
+        {
+          "id": "copper",
+          "name": "Copper",
+          "surface": "#24292D",
+          "secondary": "#30363A",
+          "text": "#E9E5DC",
+          "muted": "#ABB1B4",
+          "accent": "#C99566",
+          "accentText": "#221B16",
+          "border": "#5B646A",
+          "newSurface": "#4B4135"
+        },
+        {
+          "id": "patina",
+          "name": "Patina",
+          "surface": "#222C2D",
+          "secondary": "#2D3B3C",
+          "text": "#E3EAE6",
+          "muted": "#A7B8B2",
+          "accent": "#8DB6A1",
+          "accentText": "#15251F",
+          "border": "#536E68",
+          "newSurface": "#374C43"
+        },
+        {
+          "id": "graphite",
+          "name": "Graphite",
+          "surface": "#28292D",
+          "secondary": "#36373C",
+          "text": "#EBE9E1",
+          "muted": "#B2B2B5",
+          "accent": "#C9B678",
+          "accentText": "#252219",
+          "border": "#62646D",
+          "newSurface": "#464334"
+        }
+      ]
+    },
+    {
+      "id": "slate",
+      "name": "Extreme Slate",
+      "directory": "Slate",
+      "description": "Quiet neutral surfaces, generous type and a precise flat outline.",
+      "fontFamily": "Segoe UI",
+      "fontPoints": 10,
+      "density": "comfortable",
+      "texture": "grain",
+      "textureEnabled": false,
+      "gradientEnabled": false,
+      "heavyBorder": false,
+      "colorways": [
+        {
+          "id": "blue",
+          "name": "Blue",
+          "surface": "#E8EDF1",
+          "secondary": "#D8E0E6",
+          "text": "#263541",
+          "muted": "#566A78",
+          "accent": "#3B607C",
+          "accentText": "#FFFFFF",
+          "border": "#8396A5",
+          "newSurface": "#CFDEE7"
+        },
+        {
+          "id": "stone",
+          "name": "Stone",
+          "surface": "#EDEAE3",
+          "secondary": "#DDD9D0",
+          "text": "#363632",
+          "muted": "#686960",
+          "accent": "#586451",
+          "accentText": "#FFFFFF",
+          "border": "#96988B",
+          "newSurface": "#D9DECB"
+        },
+        {
+          "id": "dusk",
+          "name": "Dusk",
+          "surface": "#292C38",
+          "secondary": "#363A47",
+          "text": "#E6E8F0",
+          "muted": "#A9ADBF",
+          "accent": "#A6B2D0",
+          "accentText": "#202A3B",
+          "border": "#616A83",
+          "newSurface": "#424B63"
+        }
+      ]
+    }
+  ]
+}

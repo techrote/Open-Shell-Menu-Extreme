@@ -1,0 +1,141 @@
+# UXUI-Extreme: execute real native windows only in a recognized disposable environment.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$PackageRoot,
+    [Parameter(Mandatory = $true)][string]$OutputRoot,
+    [string]$ExpectedSource = ''
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$ciHost = $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+$sandboxHost = $env:USERNAME -ieq 'WDAGUtilityAccount'
+if (!$ciHost -and !$sandboxHost) { throw 'Native capture is restricted to the disposable CI runner or Windows Sandbox.' }
+$package = (Resolve-Path -LiteralPath $PackageRoot).Path
+$manifest = & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $ExpectedSource
+New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
+$output = (Resolve-Path -LiteralPath $OutputRoot).Path
+$executable = Join-Path $package 'ExtremeEvaluator.exe'
+function Invoke-Evaluator {
+    param([string]$Arguments, [int]$TimeoutMs = 240000, [switch]$StripCiEnvironment)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $executable
+    $psi.Arguments = $Arguments
+    $psi.WorkingDirectory = $package
+    $psi.UseShellExecute = $false
+    if ($StripCiEnvironment) {
+        $psi.EnvironmentVariables.Remove('GITHUB_ACTIONS')
+        $psi.EnvironmentVariables.Remove('RUNNER_ENVIRONMENT')
+        # On a Sandbox account the guard intentionally remains allowed; the negative
+        # CI test below runs only on the hosted runner's ordinary runner account.
+    }
+    $process = [Diagnostics.Process]::Start($psi)
+    try {
+        if (!$process.WaitForExit($TimeoutMs)) {
+            $process.Kill()
+            throw "Native evaluator timed out: $Arguments"
+        }
+        return $process.ExitCode
+    } finally {
+        $process.Dispose()
+    }
+}
+function Get-RegistrySnapshot {
+    $rows = @()
+    foreach ($key in @('HKCU\Software\OpenShell', 'HKCU\Software\IvoSoft')) {
+        $rows += "KEY:$key"
+        # Absent keys are expected. Capture native stderr without turning absence into
+        # a PowerShell terminating error; no registry write is made.
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = Join-Path $env:WINDIR 'System32/reg.exe'
+        $psi.Arguments = 'query "' + $key + '" /s'
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($psi)
+        try {
+            $outTask = $process.StandardOutput.ReadToEndAsync()
+            $errTask = $process.StandardError.ReadToEndAsync()
+            if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Registry snapshot timed out.' }
+            $rows += $outTask.GetAwaiter().GetResult()
+            $rows += $errTask.GetAwaiter().GetResult()
+            $rows += "EXIT:$($process.ExitCode)"
+        } finally { $process.Dispose() }
+    }
+    return ($rows -join [Environment]::NewLine)
+}
+try {
+    if ($ciHost -and !$sandboxHost) {
+        $before = Get-RegistrySnapshot
+        $guardExit = Invoke-Evaluator -Arguments '--guard-probe' -TimeoutMs 10000 -StripCiEnvironment
+        $after = Get-RegistrySnapshot
+        if ($guardExit -ne 2) { throw "The evaluator allowed an ordinary host context (exit $guardExit)." }
+        if ($before -cne $after) { throw 'Host-refusal probe changed Open-Shell/Classic Shell settings.' }
+        [ordered]@{schemaVersion=1;sourceCommit=$manifest.source.commit;exitCode=$guardExit;registryUnchanged=$true;evidence='runtime accidental-launch refusal; not VM attestation'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'guard-probe.json') -Encoding utf8
+    }
+    $probePath = Join-Path $output 'skin-probe.json'
+    $probeExit = Invoke-Evaluator -Arguments ('--probe-skins "' + $probePath + '"')
+    if ($probeExit -ne 0) { throw "Native skin loading failed (exit $probeExit)." }
+    $probe = Get-Content -LiteralPath $probePath -Raw | ConvertFrom-Json
+    if ($probe.schemaVersion -ne 1 -or $probe.sourceCommit -cne $manifest.source.commit -or @($probe.failures).Count) { throw 'Native skin probe failed or describes a different source.' }
+    if (@($probe.results).Count -lt 6 -or @($probe.results | Where-Object { !$_.loaded }).Count) { throw 'The native loader did not load all six Extreme skin resources.' }
+    $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
+    if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
+    $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
+    if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $manifest.source.commit) { throw 'Capture report source identity differs from the package.' }
+    if (@($report.failures).Count -or @($report.captures).Count -lt 6) { throw 'Native capture matrix is incomplete.' }
+    Add-Type -AssemblyName System.Drawing
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $images = @()
+    foreach ($capture in $report.captures) {
+        $relative = [string]$capture.path
+        if ($relative -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*\.(png|bmp)$' -or !$seen.Add($relative)) { throw "Unsafe or duplicate capture path: $relative" }
+        if ($capture.kind -cne 'native-window') { throw "Capture is not a native window: $relative" }
+        $file = Join-Path $output $relative
+        $bitmap = [Drawing.Bitmap]::FromFile($file)
+        try {
+            if ($bitmap.Width -ne $capture.width -or $bitmap.Height -ne $capture.height) { throw "Capture dimensions disagree: $relative" }
+            if ($bitmap.Width -lt 160 -or $bitmap.Height -lt 120 -or $bitmap.Width -gt 8192 -or $bitmap.Height -gt 8192) { throw "Implausible capture dimensions: $relative" }
+            $colours = New-Object 'System.Collections.Generic.HashSet[int]'
+            $dx = [Math]::Max(1, [int]($bitmap.Width / 64))
+            $dy = [Math]::Max(1, [int]($bitmap.Height / 64))
+            for ($y=0; $y -lt $bitmap.Height; $y+=$dy) {
+                for ($x=0; $x -lt $bitmap.Width; $x+=$dx) { [void]$colours.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+            }
+            if ($colours.Count -lt 12) { throw "Capture appears blank or unrendered: $relative" }
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            [void]$hashes.Add($hash)
+            $images += [ordered]@{path=$relative;scenario=$capture.scenario;width=$bitmap.Width;height=$bitmap.Height;dpi=$capture.dpi;sha256=$hash;sampledColours=$colours.Count}
+        } finally { $bitmap.Dispose() }
+    }
+    if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
+    $os = Get-CimInstance Win32_OperatingSystem
+    [ordered]@{
+        schemaVersion=1
+        sourceCommit=$manifest.source.commit
+        environment=[ordered]@{os=$os.Caption;version=$os.Version;build=$os.BuildNumber;githubHosted=$ciHost;windowsSandbox=$sandboxHost}
+        qualification='actual native UI captures and automated checks; physical shell/owner acceptance pending'
+        negativeHostGuardChecked=($ciHost -and !$sandboxHost)
+        nativeSkinProbePassed=$true
+        images=$images
+    } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $output 'capture-checks.json') -Encoding utf8
+    & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
+    Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
+} finally {
+    # Three fixture-only native windows can also be reviewed through the CI log if
+    # an executor is disconnected. The normal image artifact remains the primary record.
+    foreach ($name in @('menu-1-layout-2-96dpi.png', 'menu-2-layout-3-96dpi.png', 'menu-3-layout-3-96dpi.png')) {
+        $file = Join-Path $output $name
+        if (Test-Path -LiteralPath $file) {
+            $bytes = [IO.File]::ReadAllBytes($file)
+            if ($bytes.Length -ge 8 -and $bytes.Length -lt 1048576 -and [BitConverter]::ToString($bytes,0,8) -eq '89-50-4E-47-0D-0A-1A-0A') {
+                Write-Host ('EXTREME_CAPTURE_BASE64:' + $name + ':' + [Convert]::ToBase64String($bytes))
+            }
+        }
+    }
+    # Only stop processes whose executable is in this isolated package directory.
+    # Never address an executable by a global process name.
+    Get-Process | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($package + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    } | Stop-Process -Force -ErrorAction SilentlyContinue
+}

@@ -96,5 +96,12 @@
     </ClCompile>
   </ItemDefinitionGroup>
 
+  <!-- UXUI-Extreme: bind evaluator evidence and native probes to the exact build source. -->
+  <ItemDefinitionGroup Condition="'$(ExtremeSourceCommit)'!=''">
+    <ClCompile>
+      <PreprocessorDefinitions>EXTREME_SOURCE_COMMIT=\"$(ExtremeSourceCommit)\";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
   <ItemGroup />
 </Project>
