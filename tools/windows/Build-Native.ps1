@@ -49,9 +49,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Native build failed ($LASTEXITCODE)." }
     # Skin resources are architecture-neutral DLLs loaded with LOAD_LIBRARY_AS_DATAFILE.
     $skinProjects = Get-ChildItem -Path 'Src/Skins/*/*.vcxproj' | Sort-Object FullName
+    $skinArtifacts = @()
+    $skinNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($skin in $skinProjects) {
+        [xml]$definition = Get-Content -LiteralPath $skin.FullName -Raw
+        $nameNode = $definition.SelectSingleNode("//*[local-name()='TargetName']")
+        $extensionNode = $definition.SelectSingleNode("//*[local-name()='TargetExt']")
+        if (!$nameNode -or !$extensionNode -or $nameNode.InnerText -match '[\\/:*?"<>|]' -or $extensionNode.InnerText -notin @('.skin', '.skin7')) { throw "Unresolved skin output: $($skin.Name)" }
+        $skinName = $nameNode.InnerText + $extensionNode.InnerText
+        if (!$skinNames.Add($skinName)) { throw "Duplicate native skin output: $skinName" }
         & $msbuild $skin.FullName '/nologo' '/verbosity:minimal' '/p:Configuration=Resource' '/p:Platform=Win32' "/p:WindowsTargetPlatformVersion=$SdkVersion" "/p:VCToolsVersion=$MsvcVersion"
         if ($LASTEXITCODE -ne 0) { throw "Skin build failed: $($skin.Name)." }
+        $skinBinary = Join-Path $repo "build/bin/Skins/$skinName"
+        if (!(Test-Path -LiteralPath $skinBinary)) { throw "Missing compiled skin: $skinName" }
+        $skinArtifacts += [ordered]@{path=$skinName;sha256=(Get-FileHash -LiteralPath $skinBinary -Algorithm SHA256).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $skinBinary).Length}
     }
     $nativeFiles = @('StartMenu.exe', 'StartMenuDLL.dll', 'StartMenuHelper64.dll', 'ClassicExplorer64.dll')
     $manifestFiles = @()
@@ -73,7 +84,9 @@ try {
     }
     $skins = Join-Path $checkpoint 'Skins'
     New-Item -ItemType Directory -Path $skins | Out-Null
-    Get-ChildItem -Path 'build/bin/Skins/*.skin*' | Copy-Item -Destination $skins
+    foreach ($skin in $skinArtifacts) {
+        Copy-Item -LiteralPath (Join-Path $repo ("build/bin/Skins/" + $skin.path)) -Destination $skins
+    }
     Copy-Item -LiteralPath 'Src/StartMenu/StartMenuL10N.ini', 'Src/StartMenu/StartMenuHelper/StartMenuHelperL10N.ini', 'Src/ClassicExplorer/ExplorerL10N.ini', 'LICENSE' -Destination $checkpoint
     $receipt = [ordered]@{
         schemaVersion = 1
@@ -84,6 +97,7 @@ try {
         build = [ordered]@{configuration='Setup'; platform='x64'; productVersion=$version; runId=$env:GITHUB_RUN_ID; runAttempt=$env:GITHUB_RUN_ATTEMPT; createdUtc=[DateTime]::UtcNow.ToString('o')}
         safety = [ordered]@{signed=$false; installerExecuted=$false; shellRegistered=$false; updaterTransportImports=$false}
         files = $manifestFiles
+        skins = $skinArtifacts
     }
     $receipt | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $checkpoint 'build-receipt.json') -Encoding utf8
     'COMPILATION CHECKPOINT. These files are not a host-safe portable shell. Use only the isolated evaluator launcher when packaged; physical shell acceptance is pending.' | Set-Content -LiteralPath (Join-Path $checkpoint 'READ-ME-FIRST.txt') -Encoding utf8

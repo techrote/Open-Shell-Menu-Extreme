@@ -82,7 +82,7 @@ try {
     if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
     $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
     if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $manifest.source.commit) { throw 'Capture report source identity differs from the package.' }
-    if (@($report.failures).Count -or @($report.captures).Count -lt 6) { throw 'Native capture matrix is incomplete.' }
+    if (@($report.failures).Count -or $report.expectedCaptures -lt 19 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
     Add-Type -AssemblyName System.Drawing
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
