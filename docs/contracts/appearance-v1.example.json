@@ -1,0 +1,25 @@
+{
+  "format": "uxui-extreme-appearance",
+  "schemaVersion": 1,
+  "name": "Foundry Copper",
+  "family": "foundry",
+  "colorway": "copper",
+  "colors": {
+    "surface": "#24292D",
+    "secondary": "#30363A",
+    "text": "#E9E5DC",
+    "muted": "#ABB1B4",
+    "accent": "#C99566",
+    "accentText": "#221B16",
+    "border": "#5B646A",
+    "newSurface": "#4B4135"
+  },
+  "typography": {
+    "menuFamily": "Segoe UI",
+    "menuSizePt": 10
+  },
+  "density": "compact",
+  "borderWeight": "heavy",
+  "texture": "brushed",
+  "gradients": true
+}
