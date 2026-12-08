@@ -46,7 +46,7 @@ even an empty result category. Request generations use atomic integers.
 Program/settings matching still uses the upstream tokenizer and Windows NLS,
 including case/diacritic handling, quoted phrases and the existing token length
 limit. Tokens are compiled once per result retrieval. Settings are matched once
-and only their matching entries are sorted. The comparison fixture counts work;
+and retain the upstream full-cache ordering. The comparison fixture counts work;
 it does not predict physical search latency or provider responsiveness.
 
 The search manager also closes both event handles, joins only successfully
