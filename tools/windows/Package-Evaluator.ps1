@@ -39,7 +39,20 @@ New-Item -ItemType Directory -Path $documentation | Out-Null
 foreach ($name in @('WINDOWS-EVALUATOR.md', 'PHYSICAL-SHELL-QUALIFICATION.md', 'extreme-appearance.md')) {
     Copy-Item -LiteralPath (Join-Path $repo "docs/$name") -Destination $documentation
 }
-Copy-Item -LiteralPath (Join-Path $repo 'docs/contracts/appearance-v1.schema.json'), (Join-Path $repo 'Src/Skins/Extreme/catalog.json') -Destination $documentation
+$contracts = Join-Path $documentation 'contracts'
+New-Item -ItemType Directory -Path $contracts | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo 'docs/contracts/appearance-v1.schema.json'), (Join-Path $repo 'docs/contracts/appearance-v1.example.json') -Destination $contracts
+Copy-Item -LiteralPath (Join-Path $repo 'Src/Skins/Extreme/catalog.json'), (Join-Path $repo 'Src/Skins/Extreme/generated/generated-inventory.json'), (Join-Path $repo 'Src/Skins/Extreme/generated/generated-hashes.json') -Destination $documentation
+# Source links in a compiled package resolve to the exact GitHub revision; local
+# appearance contracts retain their relative links and are included beside the guide.
+foreach ($document in Get-ChildItem -LiteralPath $documentation -Filter '*.md') {
+    $text = Get-Content -LiteralPath $document.FullName -Raw
+    $text = [Text.RegularExpressions.Regex]::Replace($text, '\]\(\.\./([^)#]+)(#[^)]*)?\)', [Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        return '](' + 'https://github.com/techrote/Open-Shell-Menu-Extreme/blob/' + $ExpectedSource + '/' + $match.Groups[1].Value + $match.Groups[2].Value + ')'
+    })
+    $text | Set-Content -LiteralPath $document.FullName -Encoding utf8
+}
 $readme = @"
 OPEN-SHELL EXTREME - ISOLATED WINDOWS EVALUATOR
 Source: $ExpectedSource
