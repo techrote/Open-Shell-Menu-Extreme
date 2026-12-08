@@ -1,0 +1,726 @@
+// UXUI-Extreme: a native workbench for disposable Windows machines.
+// The actual Open-Shell executable/DLLs render every menu and settings capture.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <gdiplus.h>
+#include <dwmapi.h>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <stdexcept>
+#include "ExtremeEvaluation.h"
+#include "ExtremeEvidence.h"
+
+namespace fs=std::filesystem;
+static const wchar_t *kThemes[]={L"Extreme Workshop",L"Extreme Foundry",L"Extreme Slate"};
+static const wchar_t *kVariations[][3]={{L"Cobalt",L"Olive",L"Oxblood"},{L"Copper",L"Patina",L"Graphite"},{L"Blue",L"Stone",L"Dusk"}};
+static const wchar_t *kStyles[]={L"Classic single column",L"Classic two columns",L"Windows 7"};
+static const int kDpis[]={0,96,120,144,168,192,216,240};
+static fs::path g_Directory,g_Fixtures,g_Evidence;
+static HINSTANCE g_Instance;
+static HFONT g_Font=NULL,g_TitleFont=NULL;
+static UINT g_Dpi=96;
+static HWND g_Window=NULL;
+static ULONG_PTR g_GdiToken=0;
+
+static std::wstring QuoteArgument(const std::wstring &value)
+{
+    std::wstring out=L"\"";
+    size_t slashes=0;
+    for (wchar_t ch:value)
+    {
+        if (ch==L'\\') { ++slashes; continue; }
+        if (ch==L'"') { out.append(slashes*2+1,L'\\'); out+=ch; }
+        else { out.append(slashes,L'\\'); out+=ch; }
+        slashes=0;
+    }
+    out.append(slashes*2,L'\\');
+    out+=L'"';
+    return out;
+}
+
+static void Require(bool ok,const char *message)
+{
+    if (!ok) throw std::runtime_error(message);
+}
+
+static void WriteDword(HKEY key,const wchar_t *name,DWORD value)
+{
+    Require(RegSetValueExW(key,name,0,REG_DWORD,reinterpret_cast<const BYTE*>(&value),sizeof(value))==ERROR_SUCCESS,"Cannot write evaluator settings.");
+}
+
+static void WriteText(HKEY key,const wchar_t *name,const std::wstring &value)
+{
+    Require(RegSetValueExW(key,name,0,REG_SZ,reinterpret_cast<const BYTE*>(value.c_str()),static_cast<DWORD>((value.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS,"Cannot write evaluator text setting.");
+}
+
+static void WriteMulti(HKEY key,const wchar_t *name,std::wstring value)
+{
+    std::replace(value.begin(),value.end(),L'\n',L'\0');
+    if (value.empty() || value.back()!=L'\0') value+=L'\0';
+    value+=L'\0';
+    Require(RegSetValueExW(key,name,0,REG_MULTI_SZ,reinterpret_cast<const BYTE*>(value.data()),static_cast<DWORD>(value.size()*sizeof(wchar_t)))==ERROR_SUCCESS,"Cannot write evaluator skin options.");
+}
+
+struct RegistryKey
+{
+    HKEY key=NULL;
+    explicit RegistryKey(const wchar_t *path)
+    {
+        Require(RegCreateKeyExW(HKEY_CURRENT_USER,path,0,NULL,0,KEY_SET_VALUE|KEY_WOW64_64KEY,NULL,&key,NULL)==ERROR_SUCCESS,"Cannot create disposable evaluator settings.");
+    }
+    ~RegistryKey() { if(key) RegCloseKey(key); }
+    RegistryKey(const RegistryKey &)=delete;
+    RegistryKey &operator=(const RegistryKey &)=delete;
+};
+
+static void CreateShortcut(const fs::path &path,const wchar_t *name,int icon)
+{
+    fs::create_directories(path.parent_path());
+    IShellLinkW *link=NULL;
+    Require(SUCCEEDED(CoCreateInstance(CLSID_ShellLink,NULL,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&link))),"Cannot create fixture shortcut.");
+    fs::path exe=g_Directory/L"ExtremeEvaluator.exe";
+    std::wstring args=L"--fixture "+QuoteArgument(name);
+    HRESULT result=link->SetPath(exe.c_str());
+    if (SUCCEEDED(result)) result=link->SetArguments(args.c_str());
+    if (SUCCEEDED(result)) result=link->SetDescription(L"Harmless Open-Shell evaluator fixture.");
+    if (SUCCEEDED(result)) result=link->SetIconLocation(L"%SystemRoot%\\System32\\shell32.dll",icon);
+    IPersistFile *persist=NULL;
+    if (SUCCEEDED(result)) result=link->QueryInterface(IID_PPV_ARGS(&persist));
+    if (SUCCEEDED(result)) result=persist->Save(path.c_str(),TRUE);
+    if (persist) persist->Release();
+    link->Release();
+    Require(SUCCEEDED(result),"Cannot save fixture shortcut.");
+}
+
+static void PrepareFixtures()
+{
+    Require(ExtremeEvaluation::IsDisposableMachine(),"Evaluator is restricted to a disposable machine.");
+    wchar_t temp[32768]={};
+    DWORD n=GetTempPathW(_countof(temp),temp);
+    Require(n && n<_countof(temp),"Cannot resolve disposable temporary path.");
+    g_Fixtures=fs::path(temp)/L"OpenShellExtreme"/L"Fixtures";
+    fs::create_directories(g_Fixtures/L"Menu");
+    fs::create_directories(g_Fixtures/L"Programs");
+    fs::create_directories(g_Fixtures/L"Empty");
+    struct Fixture { const wchar_t *name,*group; int icon; };
+    const Fixture fixtures[]={
+        {L"Terminal",L"Tools",15},{L"Resource Monitor",L"Tools",21},{L"File Workshop",L"Tools",4},
+        {L"Project Notes",L"Work",70},{L"Build Console",L"Work",15},{L"Reference Library",L"Work",23},
+        {L"Vector Studio",L"Creative",39},{L"Pixel Editor",L"Creative",141},{L"Audio Bench",L"Creative",40},
+        {L"Disk Inspector",L"Maintenance",8},{L"Backup Planner",L"Maintenance",46},{L"System Report",L"Maintenance",21},
+        {L"Long application name for typography and clipping",L"Typography",23},{L"Résumé — Ελληνικά — 日本語",L"Typography",70}
+    };
+    for (const auto &fixture:fixtures)
+        CreateShortcut(g_Fixtures/L"Programs"/fixture.group/(std::wstring(fixture.name)+L".lnk"),fixture.name,fixture.icon);
+    for (int index:{0,1,3,4,5,6,7,8})
+        CreateShortcut(g_Fixtures/L"Menu"/(std::wstring(fixtures[index].name)+L".lnk"),fixtures[index].name,fixtures[index].icon);
+}
+
+static void Configure(int theme,int variation,int style,int dpi,int density=0,int type=1)
+{
+    Require(theme>=0 && theme<3 && variation>=0 && variation<3 && style>=0 && style<3,"Invalid evaluator selection.");
+    RegistryKey root(L"Software\\OpenShell\\StartMenu");
+    WriteDword(root.key,L"ShowedStyle2",1);
+    RegistryKey settings(L"Software\\OpenShell\\StartMenu\\Settings");
+    WriteDword(settings.key,L"MenuStyle",style);
+    WriteDword(settings.key,L"OverrideDPI",dpi);
+    WriteDword(settings.key,L"PinnedPrograms",1);
+    WriteDword(settings.key,L"RecentPrograms",0);
+    WriteDword(settings.key,L"SearchBox",1);
+    WriteDword(settings.key,L"SearchTrack",0);
+    WriteDword(settings.key,L"SearchFiles",0);
+    WriteDword(settings.key,L"SearchPath",0);
+    WriteDword(settings.key,L"SearchMetroApps",0);
+    WriteDword(settings.key,L"SearchMetroSettings",0);
+    WriteDword(settings.key,L"CheckWinUpdates",0);
+    WriteDword(settings.key,L"AutoStart",0);
+    WriteDword(settings.key,L"EnableStartButton",0);
+    WriteDword(settings.key,L"CustomTaskbar",0);
+    WriteDword(settings.key,L"StartScreenShortcut",0);
+    WriteDword(settings.key,L"MainMenuAnimation",0);
+    WriteDword(settings.key,L"SubMenuAnimation",0);
+    WriteDword(settings.key,L"ShutdownCommand",0);
+    WriteDword(settings.key,L"Shutdown",0);
+    WriteDword(settings.key,L"LogOff",0);
+    WriteDword(settings.key,L"Undock",0);
+    WriteDword(settings.key,L"ShowAppsMenu",0);
+    WriteDword(settings.key,L"AllProgramsMetro",0);
+    WriteDword(settings.key,L"SearchPrograms",1);
+    WriteDword(settings.key,L"SearchSubWord",1);
+    WriteDword(settings.key,L"MainMenuScrollSpeed",3);
+    WriteText(settings.key,L"PinnedItemsPath",(g_Fixtures/L"Menu").wstring());
+    WriteText(settings.key,L"FolderStartMenu",(g_Fixtures/L"Menu").wstring());
+    WriteText(settings.key,L"FolderCommonStartMenu",(g_Fixtures/L"Empty").wstring());
+    WriteText(settings.key,L"FolderPrograms",(g_Fixtures/L"Programs").wstring());
+    WriteText(settings.key,L"FolderCommonPrograms",(g_Fixtures/L"Empty").wstring());
+    WriteText(settings.key,L"MenuCaption",L"EXTREME WORKSHOP");
+    const wchar_t *densityNames[]={L"DENSITY_COMPACT",L"DENSITY_COMFORTABLE",L"DENSITY_TOUCH"};
+    const wchar_t *typeNames[]={L"TYPE_SMALL",L"TYPE_MEDIUM",L"TYPE_LARGE"};
+    std::wstring options;
+    for (int i=0;i<3;i++)
+        options+=std::wstring(densityNames[i])+L"="+(i==density?L"1\n":L"0\n");
+    for (int i=0;i<3;i++)
+        options+=std::wstring(typeNames[i])+L"="+(i==type?L"1\n":L"0\n");
+    for (const wchar_t *suffix:{L"C1",L"C2",L"W7",L"A"})
+    {
+        WriteText(settings.key,(std::wstring(L"Skin")+suffix).c_str(),kThemes[theme]);
+        WriteText(settings.key,(std::wstring(L"SkinVariation")+suffix).c_str(),kVariations[theme][variation]);
+        WriteMulti(settings.key,(std::wstring(L"SkinOptions")+suffix).c_str(),options);
+    }
+}
+
+struct Child
+{
+    HANDLE process=NULL,job=NULL;
+    DWORD pid=0;
+};
+static Child g_Child;
+
+static BOOL CALLBACK CloseWindowEnum(HWND window,LPARAM parameter)
+{
+    DWORD pid=0;
+    GetWindowThreadProcessId(window,&pid);
+    if (pid==static_cast<DWORD>(parameter)) PostMessageW(window,WM_CLOSE,0,0);
+    return TRUE;
+}
+
+static bool CloseChild(Child &child)
+{
+    if (!child.process) return true;
+    bool graceful=true;
+    if (WaitForSingleObject(child.process,0)==WAIT_TIMEOUT)
+    {
+        EnumWindows(CloseWindowEnum,child.pid);
+        if (WaitForSingleObject(child.process,5000)!=WAIT_OBJECT_0)
+        {
+            // Only the exact child process handle is terminated. No process-name kills.
+            TerminateProcess(child.process,125);
+            WaitForSingleObject(child.process,3000);
+            graceful=false;
+        }
+    }
+    DWORD exitCode=0;
+    if (!GetExitCodeProcess(child.process,&exitCode) || exitCode!=0) graceful=false;
+    CloseHandle(child.process);
+    CloseHandle(child.job);
+    child={};
+    return graceful;
+}
+
+static Child Launch(const fs::path &exe,const std::wstring &arguments)
+{
+    Child child;
+    child.job=CreateJobObjectW(NULL,NULL);
+    Require(child.job!=NULL,"Cannot create evaluator child job.");
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits={};
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(child.job,JobObjectExtendedLimitInformation,&limits,sizeof(limits)))
+    {
+        CloseHandle(child.job);
+        throw std::runtime_error("Cannot bound evaluator child lifetime.");
+    }
+    std::wstring command=QuoteArgument(exe.wstring())+L" "+arguments;
+    STARTUPINFOW start={sizeof(start)};
+    PROCESS_INFORMATION process={};
+    if (!CreateProcessW(exe.c_str(),command.data(),NULL,NULL,FALSE,CREATE_SUSPENDED,NULL,g_Directory.c_str(),&start,&process))
+    {
+        CloseHandle(child.job);
+        throw std::runtime_error("Cannot launch source-matched native evaluator component.");
+    }
+    if (!AssignProcessToJobObject(child.job,process.hProcess))
+    {
+        TerminateProcess(process.hProcess,125);
+        CloseHandle(process.hThread); CloseHandle(process.hProcess); CloseHandle(child.job);
+        throw std::runtime_error("Child isolation job assignment failed; process was not resumed.");
+    }
+    child.process=process.hProcess;
+    child.pid=process.dwProcessId;
+    if (ResumeThread(process.hThread)==static_cast<DWORD>(-1))
+    {
+        CloseHandle(process.hThread);
+        CloseChild(child);
+        throw std::runtime_error("Cannot resume evaluator child.");
+    }
+    CloseHandle(process.hThread);
+    return child;
+}
+
+struct WindowQuery { DWORD pid; const wchar_t *className; HWND window; };
+static BOOL CALLBACK FindWindowEnum(HWND window,LPARAM parameter)
+{
+    auto &query=*reinterpret_cast<WindowQuery*>(parameter);
+    DWORD pid=0;
+    GetWindowThreadProcessId(window,&pid);
+    if (pid!=query.pid || !IsWindowVisible(window)) return TRUE;
+    wchar_t name[256]={};
+    GetClassNameW(window,name,_countof(name));
+    if (query.className && wcscmp(name,query.className)!=0) return TRUE;
+    RECT rect={};
+    GetWindowRect(window,&rect);
+    if (rect.right-rect.left<120 || rect.bottom-rect.top<80) return TRUE;
+    query.window=window;
+    return FALSE;
+}
+
+static HWND WaitWindow(const Child &child,const wchar_t *className,DWORD timeout=20000)
+{
+    ULONGLONG start=GetTickCount64();
+    do
+    {
+        WindowQuery query={child.pid,className,NULL};
+        EnumWindows(FindWindowEnum,reinterpret_cast<LPARAM>(&query));
+        if (query.window) return query.window;
+        if (WaitForSingleObject(child.process,50)==WAIT_OBJECT_0) return NULL;
+    } while (GetTickCount64()-start<timeout);
+    return NULL;
+}
+
+static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &height)
+{
+    if (!IsWindow(window) || !IsWindowVisible(window)) return false;
+    ShowWindow(window,SW_SHOW);
+    SetForegroundWindow(window);
+    SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE);
+    UpdateWindow(window);
+    DwmFlush();
+    Sleep(150);
+    RECT rect={};
+    if (!GetWindowRect(window,&rect)) return false;
+    width=rect.right-rect.left; height=rect.bottom-rect.top;
+    if (width<120 || height<80 || width>8192 || height>8192) return false;
+    RECT desktop={GetSystemMetrics(SM_XVIRTUALSCREEN),GetSystemMetrics(SM_YVIRTUALSCREEN),0,0};
+    desktop.right=desktop.left+GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    desktop.bottom=desktop.top+GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    if (rect.left<desktop.left || rect.top<desktop.top || rect.right>desktop.right || rect.bottom>desktop.bottom)
+        return false; // Never claim a clipped/offscreen native window as a complete capture.
+    HDC screen=GetDC(NULL),memory=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,width,height);
+    HGDIOBJ old=SelectObject(memory,bitmap);
+    bool ok=BitBlt(memory,0,0,width,height,screen,rect.left,rect.top,SRCCOPY|CAPTUREBLT)!=FALSE;
+    SelectObject(memory,old);
+    if (ok)
+    {
+        UINT count=0,size=0;
+        Gdiplus::GetImageEncodersSize(&count,&size);
+        std::vector<BYTE> storage(size);
+        auto encoders=reinterpret_cast<Gdiplus::ImageCodecInfo*>(storage.data());
+        ok=size && Gdiplus::GetImageEncoders(count,size,encoders)==Gdiplus::Ok;
+        bool saved=false;
+        if (ok)
+        {
+            for (UINT i=0;i<count;i++)
+                if (wcscmp(encoders[i].MimeType,L"image/png")==0)
+                {
+                    Gdiplus::Bitmap image(bitmap,NULL);
+                    saved=image.Save(path.c_str(),&encoders[i].Clsid,NULL)==Gdiplus::Ok;
+                    break;
+                }
+        }
+        ok=saved;
+    }
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(NULL,screen);
+    return ok;
+}
+
+static int ProbeSkins(const fs::path &report)
+{
+    HMODULE module=LoadLibraryExW((g_Directory/L"StartMenuDLL.dll").c_str(),NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (!module) return 4;
+    using Probe=int(WINAPI*)(const wchar_t*);
+    auto probe=reinterpret_cast<Probe>(GetProcAddress(module,"ExtremeProbeSkins"));
+    int code=probe?probe(report.c_str()):5;
+    FreeLibrary(module);
+    return code;
+}
+
+static int ExplorerSettings()
+{
+    HMODULE module=LoadLibraryExW((g_Directory/L"ClassicExplorer64.dll").c_str(),NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (!module) return 4;
+    using Show=void(*)();
+    auto show=reinterpret_cast<Show>(GetProcAddress(module,"ShowExplorerSettings"));
+    if (show) show();
+    FreeLibrary(module);
+    return show?0:5;
+}
+
+static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
+{
+    wchar_t name[80]={};
+    GetClassNameW(window,name,_countof(name));
+    if (_wcsicmp(name,L"Edit")==0 && IsWindowVisible(window))
+    {
+        *reinterpret_cast<HWND*>(parameter)=window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+struct Scenario
+{
+    std::wstring name;
+    int theme=0,variation=0,style=2,dpi=96;
+    std::wstring arguments=L"-nohook";
+    bool explorer=false,search=false;
+};
+
+static int CaptureMatrix(const fs::path &output)
+{
+    Require(output.is_absolute(),"Evidence path must be absolute.");
+    fs::create_directories(output);
+    PrepareFixtures();
+    std::vector<Scenario> scenarios;
+    for (int theme=0;theme<3;theme++)
+        for (int style=0;style<3;style++)
+            scenarios.push_back({L"menu-"+std::to_wstring(theme+1)+L"-layout-"+std::to_wstring(style+1)+L"-96dpi",theme,0,style,96});
+    scenarios.push_back({L"foundry-win7-144dpi",1,0,2,144});
+    scenarios.push_back({L"foundry-win7-192dpi",1,0,2,192});
+    scenarios.push_back({L"workshop-olive",0,1,1,96});
+    scenarios.push_back({L"foundry-patina",1,1,2,96});
+    scenarios.push_back({L"slate-dusk",2,2,2,96});
+    scenarios.push_back({L"native-menu-settings",0,0,2,96,L"-testsettings"});
+    scenarios.push_back({L"native-skin-options",1,0,2,96,L"-testskin"});
+    scenarios.push_back({L"native-workspace-presets",0,0,2,96,L"-testworkspace"});
+    scenarios.push_back({L"native-explorer-settings",0,0,2,96,L"--explorer-settings",true});
+    scenarios.push_back({L"native-search-resource",1,0,2,96,L"-nohook",false,true});
+    std::ostringstream captures,failures;
+    int captured=0,failed=0;
+    for (const auto &scenario:scenarios)
+    {
+        Child child;
+        std::string error;
+        HWND window=NULL;
+        int width=0,height=0;
+        DWORD startup=0,gdi=0,users=0,windowDpi=96,exitCode=0;
+        try
+        {
+            Configure(scenario.theme,scenario.variation,scenario.style,scenario.dpi);
+            ULONGLONG begin=GetTickCount64();
+            child=Launch(g_Directory/(scenario.explorer?L"ExtremeEvaluator.exe":L"StartMenu.exe"),scenario.arguments);
+            window=WaitWindow(child,scenario.arguments==L"-nohook"?L"OpenShell.CMenuContainer":L"#32770");
+            Require(window!=NULL,"Native window did not become visible before deadline.");
+            startup=static_cast<DWORD>(GetTickCount64()-begin);
+            Sleep(500);
+            if (scenario.search)
+            {
+                HWND edit=NULL;
+                EnumChildWindows(window,FindSearchEdit,reinterpret_cast<LPARAM>(&edit));
+                Require(edit!=NULL,"Native search edit not found.");
+                Require(SendMessageW(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"Resource"))!=0,"Cannot set native search query.");
+                Sleep(1800);
+            }
+            windowDpi=GetDpiForWindow(window);
+            gdi=GetGuiResources(child.process,GR_GDIOBJECTS);
+            users=GetGuiResources(child.process,GR_USEROBJECTS);
+            Require(CaptureWindow(window,output/(scenario.name+L".png"),width,height),"Native window capture failed or clipped.");
+        }
+        catch (const std::exception &exception) { error=exception.what(); }
+        if (child.process)
+        {
+            GetExitCodeProcess(child.process,&exitCode);
+            if (!CloseChild(child) && error.empty()) error="Child required forced retirement after WM_CLOSE deadline.";
+        }
+        if (error.empty())
+        {
+            if (captured++) captures<<',';
+            captures<<"{\"path\":"<<ExtremeEvidence::Quote((scenario.name+L".png").c_str())
+                <<",\"scenario\":"<<ExtremeEvidence::Quote(scenario.name.c_str())
+                <<",\"kind\":\"native-window\",\"method\":\"screen BitBlt of visible process-owned native window\","
+                <<"\"width\":"<<width<<",\"height\":"<<height<<",\"dpi\":"<<scenario.dpi<<",\"windowsDpi\":"<<windowDpi
+                <<",\"theme\":"<<ExtremeEvidence::Quote(kThemes[scenario.theme])<<",\"style\":"<<scenario.style
+                <<",\"startupMilliseconds\":"<<startup<<",\"gdiObjects\":"<<gdi<<",\"userObjects\":"<<users<<"}";
+        }
+        else
+        {
+            if (failed++) failures<<',';
+            failures<<"{\"scenario\":"<<ExtremeEvidence::Quote(scenario.name.c_str())<<",\"reason\":"<<ExtremeEvidence::Quote(error)
+                <<",\"processExitCodeBeforeRetirement\":"<<exitCode<<"}";
+        }
+    }
+    std::ostringstream report;
+    report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_COMMIT)
+        <<",\"qualification\":\"automated native Windows runner capture; physical shell qualification pending\","
+        <<"\"dpiMechanism\":\"Open-Shell OverrideDPI; not a change to Windows display scaling\","
+        <<"\"expectedCaptures\":"<<scenarios.size()<<",\"captures\":["<<captures.str()<<"],\"failures\":["<<failures.str()<<"]}";
+    Require(ExtremeEvidence::Write((output/L"capture-report.json").c_str(),report.str()),"Cannot save capture report.");
+    return failed?1:0;
+}
+
+enum ControlId
+{
+    ID_THEME=101,ID_VARIATION,ID_STYLE,ID_DPI,ID_DENSITY,ID_TYPE,
+    ID_APPLY=201,ID_SETTINGS,ID_EXPLORER,ID_CAPTURE,ID_PROBE,ID_REOPEN,ID_EVIDENCE,ID_STATUS,ID_TITLE,ID_DESCRIPTION
+};
+
+struct Control { HWND window; int x,y,width,height; bool title=false; };
+static std::vector<Control> g_Controls;
+
+static void SetStatus(const std::wstring &message)
+{
+    if(g_Window) SetWindowTextW(GetDlgItem(g_Window,ID_STATUS),message.c_str());
+}
+
+static HWND AddControl(const wchar_t *type,const wchar_t *text,DWORD style,int id,int x,int y,int width,int height,bool title=false)
+{
+    HWND window=CreateWindowExW(0,type,text,WS_CHILD|WS_VISIBLE|style,x,y,width,height,g_Window,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),g_Instance,NULL);
+    Require(window!=NULL,"Cannot create native workbench control.");
+    g_Controls.push_back({window,x,y,width,height,title});
+    return window;
+}
+
+static int Selection(int id)
+{
+    LRESULT value=SendDlgItemMessageW(g_Window,id,CB_GETCURSEL,0,0);
+    return value==CB_ERR?0:static_cast<int>(value);
+}
+
+static void FillCombo(int id,const std::vector<std::wstring> &items,int selection)
+{
+    HWND combo=GetDlgItem(g_Window,id);
+    SendMessageW(combo,CB_RESETCONTENT,0,0);
+    for (const auto &item:items) SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(item.c_str()));
+    SendMessageW(combo,CB_SETCURSEL,selection,0);
+}
+
+static void Layout(UINT dpi)
+{
+    g_Dpi=dpi?dpi:96;
+    HFONT font=CreateFontW(-MulDiv(10,g_Dpi,72),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+    HFONT title=CreateFontW(-MulDiv(20,g_Dpi,72),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+    for (const auto &control:g_Controls)
+    {
+        MoveWindow(control.window,MulDiv(control.x,g_Dpi,96),MulDiv(control.y,g_Dpi,96),MulDiv(control.width,g_Dpi,96),MulDiv(control.height,g_Dpi,96),TRUE);
+        SendMessageW(control.window,WM_SETFONT,reinterpret_cast<WPARAM>(control.title?title:font),TRUE);
+    }
+    if (g_Font) DeleteObject(g_Font);
+    if (g_TitleFont) DeleteObject(g_TitleFont);
+    g_Font=font;g_TitleFont=title;
+}
+
+static void ApplySelection()
+{
+    Configure(Selection(ID_THEME),Selection(ID_VARIATION),Selection(ID_STYLE),kDpis[Selection(ID_DPI)],Selection(ID_DENSITY),Selection(ID_TYPE));
+}
+
+static std::wstring EvidenceDirectory()
+{
+    wchar_t path[32768]={};
+    DWORD length=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_EVIDENCE",path,_countof(path));
+    if (length && length<_countof(path)) return path;
+    GetTempPathW(_countof(path),path);
+    return (fs::path(path)/L"OpenShellExtreme"/L"Evidence").wstring();
+}
+
+static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,LPARAM lParam)
+{
+    try
+    {
+        switch (message)
+        {
+        case WM_CREATE:
+        {
+            g_Window=window;
+            AddControl(L"STATIC",L"OPEN-SHELL EXTREME",0,ID_TITLE,24,20,850,40,true);
+            AddControl(L"STATIC",L"Desktop interface laboratory  /  disposable Windows session",0,ID_DESCRIPTION,24,65,850,26);
+            const wchar_t *labels[]={L"Theme family",L"Colourway",L"Menu layout",L"Menu DPI override",L"Spacing",L"Text size"};
+            int ids[]={ID_THEME,ID_VARIATION,ID_STYLE,ID_DPI,ID_DENSITY,ID_TYPE};
+            for (int i=0;i<6;i++)
+            {
+                int x=24+(i%3)*292,y=110+(i/3)*76;
+                AddControl(L"STATIC",labels[i],0,500+i,x,y,270,22);
+                AddControl(L"COMBOBOX",L"",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,ids[i],x,y+24,270,260);
+            }
+            FillCombo(ID_THEME,{kThemes[0],kThemes[1],kThemes[2]},0);
+            FillCombo(ID_VARIATION,{kVariations[0][0],kVariations[0][1],kVariations[0][2]},0);
+            FillCombo(ID_STYLE,{kStyles[0],kStyles[1],kStyles[2]},2);
+            FillCombo(ID_DPI,{L"Use this display",L"96 / 100%",L"120 / 125%",L"144 / 150%",L"168 / 175%",L"192 / 200%",L"216 / 225%",L"240 / 250%"},0);
+            FillCombo(ID_DENSITY,{L"Compact",L"Comfortable",L"Touch"},0);
+            FillCombo(ID_TYPE,{L"9 pt",L"10 pt",L"12 pt"},1);
+            AddControl(L"BUTTON",L"Apply selection and open menu",WS_TABSTOP|BS_DEFPUSHBUTTON,ID_APPLY,24,280,270,38);
+            AddControl(L"BUTTON",L"All menu settings",WS_TABSTOP,ID_SETTINGS,316,280,270,38);
+            AddControl(L"BUTTON",L"Explorer settings",WS_TABSTOP,ID_EXPLORER,608,280,270,38);
+            AddControl(L"BUTTON",L"Capture comparison set",WS_TABSTOP,ID_CAPTURE,24,332,270,38);
+            AddControl(L"BUTTON",L"Validate compiled skins",WS_TABSTOP,ID_PROBE,316,332,270,38);
+            AddControl(L"BUTTON",L"Reopen current menu",WS_TABSTOP,ID_REOPEN,608,332,270,38);
+            AddControl(L"STATIC",L"Ready. Choose a family and layout, then open the real native menu.\r\nThe fixture shortcuts open harmless sample dialogs. Changes stay in this disposable Windows session.",SS_LEFT,ID_STATUS,24,398,854,70);
+            AddControl(L"BUTTON",L"Open evidence folder",WS_TABSTOP,ID_EVIDENCE,24,484,270,32);
+            AddControl(L"STATIC",L"Menu DPI override exercises skin scaling. Real mixed-monitor DPI, Explorer hooks and login recovery require separate physical qualification.",SS_LEFT,520,316,480,560,52);
+            Layout(GetDpiForWindow(window));
+            SetTimer(window,1,500,NULL);
+            return 0;
+        }
+        case WM_COMMAND:
+        {
+            int id=LOWORD(wParam);
+            if (id==ID_THEME && HIWORD(wParam)==CBN_SELCHANGE)
+            {
+                int theme=Selection(ID_THEME);
+                FillCombo(ID_VARIATION,{kVariations[theme][0],kVariations[theme][1],kVariations[theme][2]},0);
+                return 0;
+            }
+            if (HIWORD(wParam)!=BN_CLICKED) break;
+            if (id==ID_EVIDENCE)
+            {
+                fs::create_directories(g_Evidence);
+                ShellExecuteW(window,L"open",g_Evidence.c_str(),NULL,NULL,SW_SHOWNORMAL);
+                return 0;
+            }
+            if (id<ID_APPLY || id>ID_REOPEN) break;
+            CloseChild(g_Child);
+            if (id==ID_APPLY || id==ID_SETTINGS || id==ID_EXPLORER)
+            {
+                if (id==ID_APPLY) ApplySelection();
+                if (id==ID_EXPLORER) g_Child=Launch(g_Directory/L"ExtremeEvaluator.exe",L"--explorer-settings");
+                else g_Child=Launch(g_Directory/L"StartMenu.exe",id==ID_APPLY?L"-nohook":L"-testsettings");
+                SetStatus(L"The native component is open. Esc closes the menu; Cancel discards uncommitted settings changes.\r\nUse Reopen current menu after saving custom settings.");
+            }
+            else if (id==ID_REOPEN)
+            {
+                g_Child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
+                SetStatus(L"Opened the current native menu without reapplying the workbench selection.");
+            }
+            else if (id==ID_CAPTURE)
+            {
+                fs::create_directories(g_Evidence);
+                g_Child=Launch(g_Directory/L"ExtremeEvaluator.exe",L"--capture-matrix "+QuoteArgument(g_Evidence.wstring()));
+                SetStatus(L"Capturing real native windows. Please leave this desktop visible while the comparison runs.\r\nThe report records failures and clipped windows; it does not certify physical shell integration.");
+            }
+            else if (id==ID_PROBE)
+            {
+                fs::create_directories(g_Evidence);
+                g_Child=Launch(g_Directory/L"ExtremeEvaluator.exe",L"--probe-skins "+QuoteArgument((g_Evidence/L"skin-probe.json").wstring()));
+                SetStatus(L"Loading compiled skin resources through the native parser across layouts and DPI values.");
+            }
+            return 0;
+        }
+        case WM_TIMER:
+            if (g_Child.process && WaitForSingleObject(g_Child.process,0)==WAIT_OBJECT_0)
+            {
+                DWORD code=0;GetExitCodeProcess(g_Child.process,&code);
+                CloseChild(g_Child);
+                SetStatus(code==0?L"Native session finished. Evidence, when requested, is available in the evidence folder.\r\nReopen the menu or continue editing its settings.":L"The native session reported a failure. Open the evidence folder for the retained report.\r\nThis build remains experimental; the failed result is not a physical qualification pass.");
+            }
+            return 0;
+        case WM_DPICHANGED:
+        {
+            RECT *suggested=reinterpret_cast<RECT*>(lParam);
+            SetWindowPos(window,NULL,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOACTIVATE|SWP_NOZORDER);
+            Layout(HIWORD(wParam));
+            return 0;
+        }
+        case WM_GETMINMAXINFO:
+        {
+            auto limits=reinterpret_cast<MINMAXINFO*>(lParam);
+            limits->ptMinTrackSize.x=MulDiv(930,g_Dpi,96);
+            limits->ptMinTrackSize.y=MulDiv(610,g_Dpi,96);
+            return 0;
+        }
+        case WM_DESTROY:
+            KillTimer(window,1);
+            CloseChild(g_Child);
+            PostQuitMessage(0);
+            return 0;
+        }
+    }
+    catch(const std::exception &error)
+    {
+        std::string text=error.what();
+        std::wstring wide(text.begin(),text.end());
+        SetStatus(L"Evaluator operation failed: "+wide+L"\r\nNo active shell component was replaced.");
+        return 0;
+    }
+    return DefWindowProcW(window,message,wParam,lParam);
+}
+
+static int RunWorkbench(int show)
+{
+    PrepareFixtures();
+    Configure(0,0,2,0);
+    WNDCLASSEXW type={sizeof(type)};
+    type.lpfnWndProc=WindowProcedure;type.hInstance=g_Instance;
+    type.hCursor=LoadCursorW(NULL,IDC_ARROW);type.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
+    type.lpszClassName=L"OpenShellExtreme.Evaluator";
+    Require(RegisterClassExW(&type)!=0,"Cannot register evaluator window.");
+    HWND window=CreateWindowExW(0,type.lpszClassName,L"Open-Shell Extreme — native desktop evaluator",
+        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,930,610,NULL,NULL,g_Instance,NULL);
+    Require(window!=NULL,"Cannot create evaluator window.");
+    UINT dpi=GetDpiForWindow(window);
+    SetWindowPos(window,NULL,0,0,MulDiv(930,dpi,96),MulDiv(610,dpi,96),SWP_NOMOVE|SWP_NOZORDER);
+    ShowWindow(window,show);
+    UpdateWindow(window);
+    MSG message={};
+    while(GetMessageW(&message,NULL,0,0)>0)
+    {
+        if (!IsDialogMessageW(window,&message)) { TranslateMessage(&message);DispatchMessageW(&message); }
+    }
+    return static_cast<int>(message.wParam);
+}
+
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
+{
+    int argc=0;
+    wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if (!argv) return 3;
+    std::vector<std::wstring> args;
+    for(int i=1;i<argc;i++) args.push_back(argv[i]);
+    LocalFree(argv);
+    // This branch deliberately precedes COM, settings, files and module loading.
+    if (args.size()==1 && args[0]==L"--guard-probe")
+        return ExtremeEvaluation::IsDisposableMachine()?0:2;
+    if (!ExtremeEvaluation::IsDisposableMachine())
+    {
+        MessageBoxW(NULL,L"Open Evaluate.cmd to use this build in Windows Sandbox.\n\nThe evaluator is restricted to disposable Windows Sandbox or GitHub-hosted Windows CI sessions. It will not install or replace your active Start menu.",
+            L"Open-Shell Extreme evaluator",MB_OK|MB_ICONINFORMATION);
+        return 2;
+    }
+    wchar_t path[32768]={};
+    DWORD length=GetModuleFileNameW(NULL,path,_countof(path));
+    if (!length || length>=_countof(path)) return 3;
+    g_Directory=fs::path(path).parent_path();g_Instance=instance;
+    g_Evidence=EvidenceDirectory();
+    SetCurrentDirectoryW(g_Directory.c_str());
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    HRESULT com=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
+    if(FAILED(com)) return 3;
+    INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_STANDARD_CLASSES|ICC_TAB_CLASSES|ICC_WIN95_CLASSES};
+    InitCommonControlsEx(&controls);
+    Gdiplus::GdiplusStartupInput startup;
+    if (Gdiplus::GdiplusStartup(&g_GdiToken,&startup,NULL)!=Gdiplus::Ok) { CoUninitialize();return 3; }
+    int code=0;
+    try
+    {
+        if(args.empty()) code=RunWorkbench(show);
+        else if(args.size()==2 && args[0]==L"--probe-skins") code=ProbeSkins(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
+        else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();
+        else if(args.size()==2 && args[0]==L"--fixture")
+            MessageBoxW(NULL,(L"Native shortcut activation succeeded.\n\n"+args[1]+L"\n\nThis is a harmless evaluator fixture.").c_str(),L"Open-Shell fixture",MB_OK);
+        else code=2;
+    }
+    catch (const std::exception &error)
+    {
+        fs::create_directories(g_Evidence);
+        ExtremeEvidence::Write((g_Evidence/L"evaluator-failure.json").c_str(),
+            "{\"sourceCommit\":"+ExtremeEvidence::Quote(EXTREME_SOURCE_COMMIT)+",\"error\":"+ExtremeEvidence::Quote(error.what())+"}");
+        code=1;
+    }
+    CloseChild(g_Child);
+    if(g_Font) DeleteObject(g_Font);
+    if(g_TitleFont) DeleteObject(g_TitleFont);
+    Gdiplus::GdiplusShutdown(g_GdiToken);
+    CoUninitialize();
+    return code;
+}

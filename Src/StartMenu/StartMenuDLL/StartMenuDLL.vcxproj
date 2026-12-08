@@ -71,6 +71,8 @@
     <ClCompile Include="Accessibility.cpp" />
     <ClCompile Include="StartButton.cpp" />
     <ClCompile Include="StartMenuDLL.cpp" />
+    <!-- UXUI-Extreme: opt-in native skin qualification export. -->
+    <ClCompile Include="ExtremeSkinProbe.cpp" />
     <ClCompile Include="CustomMenu.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="DragDrop.cpp" />

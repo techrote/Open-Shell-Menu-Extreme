@@ -6,6 +6,8 @@
 
 #include "stdafx.h"
 #include "StartMenuDLL.h"
+// UXUI-Extreme: package guard precedes settings migration and initialization.
+#include "ExtremeEvaluation.h"
 #include "Settings.h"
 #include "Translations.h"
 #include "ResourceHelper.h"
@@ -82,6 +84,7 @@ extern "C" BOOL WINAPI DllMain( HINSTANCE hInstance, DWORD dwReason, LPVOID lpRe
 {
 	if (dwReason==DLL_PROCESS_ATTACH)
 	{
+		if (!ExtremeEvaluation::CanLoadModule(hInstance)) return FALSE;
 		LogToFile(STARTUP_LOG,L"StartMenu DLL: DLL_PROCESS_ATTACH");
 		g_Instance=hInstance;
 		g_DllInitThread=CreateThread(NULL,0,DllInitThread,NULL,0,NULL);

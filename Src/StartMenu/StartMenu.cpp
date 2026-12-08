@@ -12,6 +12,8 @@
 #include "Settings.h"
 #include "psapi.h"
 #include "Legacy.h"
+// UXUI-Extreme: disposable evaluator command gate, independent of shell hooks.
+#include "ExtremeEvaluation.h"
 
 #include "StartMenuDLL\StartMenuDLL.h"
 #include "StartMenuDLL\SettingsUI.h"
@@ -456,8 +458,34 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 		}
 	}*/
 
-	// one-time import from Classic Shell
-	ImportLegacyData();
+	// UXUI-Extreme: evaluator bundles only expose the separate-process menu and settings.
+	// Never migrate an existing profile, take over an instance, or hook Explorer here.
+	bool evaluatorPackage=ExtremeEvaluation::IsEvaluatorPackage();
+	int evaluatorTab=0;
+	if (evaluatorPackage)
+	{
+		int argc=0;
+		wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+		bool allowed=argv && argc==2 && (wcscmp(argv[1],L"-nohook")==0
+			|| wcscmp(argv[1],L"-testsettings")==0
+			|| wcscmp(argv[1],L"-testskin")==0
+			|| wcscmp(argv[1],L"-testworkspace")==0);
+		if (allowed && wcscmp(argv[1],L"-testskin")==0) evaluatorTab=IDS_SKIN_SETTINGS;
+		// The workspace tab id is defined by the isolated fork resource.
+		if (allowed && wcscmp(argv[1],L"-testworkspace")==0) evaluatorTab=22002;
+		if (argv) LocalFree(argv);
+		if (!ExtremeEvaluation::IsDisposableMachine() || !allowed)
+		{
+			MessageBox(NULL,L"Use Evaluate.cmd to open this evaluator in Windows Sandbox.\nThis bundle does not replace your active shell.",
+				L"Open-Shell Extreme evaluator",MB_OK|MB_ICONINFORMATION);
+			return 2;
+		}
+	}
+	else
+	{
+		// one-time import from Classic Shell
+		ImportLegacyData();
+	}
 
 	DllLogToFile(STARTUP_LOG,L"StartMenu: start '%s'",lpstrCmdLine);
 
@@ -637,12 +665,18 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 	if (!bHookExplorer)
 		SetUnhandledExceptionFilter(TopLevelFilter);
 
+	// UXUI-Extreme: explicit settings evaluation is available in the non-registering
+	// Setup configuration. The upstream Shift shortcut remains a developer feature.
+	bool testSettings=evaluatorPackage && (wcsstr(lpstrCmdLine,L"-testsettings")
+		|| wcsstr(lpstrCmdLine,L"-testskin") || wcsstr(lpstrCmdLine,L"-testworkspace"));
 #ifndef BUILD_SETUP
-	if (wcsstr(lpstrCmdLine,L"-testsettings")!=NULL || GetKeyState(VK_SHIFT)<0)
+	testSettings=testSettings || wcsstr(lpstrCmdLine,L"-testsettings")!=NULL || GetKeyState(VK_SHIFT)<0;
+#endif
+	if (testSettings)
 	{
 		CoInitialize(NULL);
 		InitManagers(true);
-		EditSettings(true,0);
+		EditSettings(true,evaluatorTab);
 		CloseManagers(true);
 		CoUninitialize();
 #ifdef TRACK_GDI_RESOURCES
@@ -650,7 +684,6 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 #endif
 		return 0;
 	}
-#endif
 
 	// prevent multiple instances from running on the same desktop
 	// the assumption is that multiple desktops for the same user will have different name (but may repeat across users)

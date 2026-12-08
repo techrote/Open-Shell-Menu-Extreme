@@ -5,6 +5,8 @@
 #include "stdafx.h"
 #include "resource.h"
 #include "StartMenuDLL.h"
+// UXUI-Extreme: evaluator DLLs are never injected into the shell.
+#include "ExtremeEvaluation.h"
 #include "StartButton.h"
 #include "MenuContainer.h"
 #include "SettingsParser.h"
@@ -4374,6 +4376,9 @@ HBITMAP GetStartScreenIcon( int size )
 // WH_GETMESSAGE hook for the explorer's GUI thread. The start menu exe uses this hook to inject code into the explorer process
 STARTMENUAPI LRESULT CALLBACK HookInject( int code, WPARAM wParam, LPARAM lParam )
 {
+	// UXUI-Extreme: fail closed even if a caller bypasses the evaluator launcher.
+	if (ExtremeEvaluation::IsEvaluatorPackage(g_Instance))
+		return CallNextHookEx(NULL,code,wParam,lParam);
 	if (code==HC_ACTION && !g_TaskBar)
 		InitStartMenuDLL();
 	return CallNextHookEx(NULL,code,wParam,lParam);
