@@ -41,7 +41,7 @@ The three main layouts can keep separate skins and options. Switching the layout
 
 ## Native asset and DPI contract
 
-Generated bitmap sets cover **96, 120, 144, 168, 192, 216 and 240 DPI**. Each set is authored directly at its integer target dimensions. Main-panel slices, split selections, separators, pager buttons and scrollbar states use the upstream native resource formats. Panel textures are tiled rather than stretched into long streaks.
+Generated bitmap sets cover **96, 120, 144, 168, 192, 216 and 240 DPI**. Each set is authored directly at its integer target dimensions. Main-panel slices, split selections, menu chevrons, separators, pager buttons and scrollbar states use the upstream native resource formats. Panel textures are tiled rather than stretched into long streaks.
 
 A subtle source-level hazard is rounding a whole bitmap independently of its slices. At 125% and 175%, rounding three slices separately can produce a different total. The generator derives bitmap extents from the **sum of the rounded slices**, and the authoring tests check every family, colourway, menu layout, DPI, border and gradient combination. The actual Windows probe separately exercises the native parser/resource loader.
 
