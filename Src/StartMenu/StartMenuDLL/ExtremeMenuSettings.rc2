@@ -1,0 +1,8 @@
+// UXUI-Extreme: additive settings resources.
+#include "ExtremeMenuResources.h"
+
+STRINGTABLE
+BEGIN
+    IDS_EXTREME_SEARCH_DELAY      "Search typing delay (milliseconds)"
+    IDS_EXTREME_SEARCH_DELAY_TIP  "Wait after typing before updating search. Values are limited to 10-1000 milliseconds; the original default is 100. Pressing Enter submits the current text immediately."
+END

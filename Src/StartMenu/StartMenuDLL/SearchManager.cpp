@@ -38,6 +38,8 @@ CSearchManager::CSearchManager( void )
 	m_ExitEvent=NULL;
 	memset(m_SearchThreads,0,sizeof(m_SearchThreads));
 	m_MainThreadId=0;
+	m_WorkerCount=0;
+	m_SearchRequest.requestId=0;
 	m_LastRequestId=0;
 	m_LastCompletedId=0;
 	m_LastProgramsRequestId=0;
@@ -53,25 +55,47 @@ CSearchManager::~CSearchManager( void )
 
 void CSearchManager::Init( void )
 {
+	// UXUI-Extreme: retain valid locks even if OS resource allocation fails.
+	if (m_bInitialized) return;
 	m_bInitialized=true;
 	for (int i=0;i<LOCK_COUNT;i++)
 		InitializeCriticalSection(&m_CriticalSections[i]);
+	m_MainThreadId=GetCurrentThreadId();
 	m_SearchEvent=CreateEvent(NULL,FALSE,FALSE,NULL);
 	m_ExitEvent=CreateEvent(NULL,TRUE,FALSE,NULL);
-	for (int i=0;i<_countof(m_SearchThreads);i++)
-		m_SearchThreads[i]=CreateThread(NULL,0,StaticSearchThread,this,0,NULL);
-	m_MainThreadId=GetCurrentThreadId();
+	m_WorkerCount=0;
+	if (m_SearchEvent && m_ExitEvent)
+	{
+		for (int i=0;i<_countof(m_SearchThreads);i++)
+		{
+			m_SearchThreads[i]=CreateThread(NULL,0,StaticSearchThread,this,0,NULL);
+			if (m_SearchThreads[i]) ++m_WorkerCount;
+		}
+	}
 	LoadItemRanks();
 }
 
 void CSearchManager::Close( void )
 {
 	if (!m_bInitialized) return;
-	SetEvent(m_ExitEvent);
-	WaitForMultipleObjects(_countof(m_SearchThreads),m_SearchThreads,TRUE,INFINITE);
-	CloseHandle(m_SearchEvent);
+	// UXUI-Extreme: cancel in-flight generations before joining actual workers.
+	// Keep the wait unbounded: freeing shared state under a live COM worker is unsafe.
+	{
+		Lock lock(this,LOCK_DATA);
+		m_LastProgramsRequestId=++m_LastRequestId;
+	}
+	if (m_ExitEvent) SetEvent(m_ExitEvent);
 	for (int i=0;i<_countof(m_SearchThreads);i++)
+	{
+		if (!m_SearchThreads[i]) continue;
+		WaitForSingleObject(m_SearchThreads[i],INFINITE);
 		CloseHandle(m_SearchThreads[i]);
+		m_SearchThreads[i]=NULL;
+	}
+	if (m_SearchEvent) CloseHandle(m_SearchEvent);
+	if (m_ExitEvent) CloseHandle(m_ExitEvent);
+	m_SearchEvent=m_ExitEvent=NULL;
+	m_WorkerCount=0;
 	for (int i=0;i<LOCK_COUNT;i++)
 		DeleteCriticalSection(&m_CriticalSections[i]);
 	m_bInitialized=false;
@@ -130,15 +154,27 @@ void CSearchManager::BeginSearch( const CString &searchText )
 		m_SearchRequest.bPinnedFolder=(GetSettingInt(L"PinnedPrograms")==PINNED_PROGRAMS_PINNED);
 		m_SearchRequest.searchText=searchText;
 		m_SearchRequest.autoCompletePath=ParseAutoCompletePath(searchText);
+
+		// UXUI-Extreme: retire query-specific results at submission, not when a
+		// worker eventually wakes. Retain only a matching directory cache.
+		m_IndexedItems.clear();
+		if (m_AutoCompletePath!=m_SearchRequest.autoCompletePath)
+		{
+			m_AutoCompleteItems.clear();
+			m_LastAutoCompletePath.Empty();
+		}
+		m_AutoCompletePath=m_SearchRequest.autoCompletePath;
+		if (!m_WorkerCount)
+			m_LastCompletedId=m_LastRequestId.load();
 	}
-	SetEvent(m_SearchEvent);
+	if (m_WorkerCount) SetEvent(m_SearchEvent);
 }
 
 void CSearchManager::CloseMenu( void )
 {
 	Lock lock(this,LOCK_DATA);
 	m_LastRequestId++;
-	m_LastProgramsRequestId=m_LastRequestId;
+	m_LastProgramsRequestId=m_LastRequestId.load();
 	if (g_LogCategories & LOG_SEARCH)
 	{
 		for (const auto& item : m_ProgramItems)
@@ -565,7 +601,8 @@ bool CSearchManager::SearchScope::ParseSearchConnector( const wchar_t *fname )
 
 void CSearchManager::SearchThread( void )
 {
-	HANDLE events[2]={m_SearchEvent,m_ExitEvent};
+	// UXUI-Extreme: shutdown wins if both events are signalled.
+	HANDLE events[2]={m_ExitEvent,m_SearchEvent};
 	SearchRequest searchRequest;
 	searchRequest.requestId=-1;
 	InterlockedIncrement(&m_SearchThreadCount);
@@ -582,7 +619,7 @@ void CSearchManager::SearchThread( void )
 		}
 		long count=InterlockedDecrement(&m_SearchThreadCount);
 //		Trace(L"Search thread count: %d",count);
-		if (WaitForMultipleObjects(2,events,FALSE,INFINITE)!=WAIT_OBJECT_0)
+		if (WaitForMultipleObjects(2,events,FALSE,INFINITE)!=WAIT_OBJECT_0+1)
 			break;
 		count=InterlockedIncrement(&m_SearchThreadCount);
 //		Trace(L"Search thread count: %d",count);
@@ -1259,6 +1296,9 @@ void CSearchManager::SearchThread( void )
 					SearchCategory *pCategory=NULL;
 					{
 						Lock lock(this,LOCK_DATA);
+						// UXUI-Extreme: a slow provider must not publish an obsolete category.
+						if (searchRequest.requestId!=m_LastRequestId)
+							break;
 						m_IndexedItems.push_back(SearchCategory());
 						pCategory=&*m_IndexedItems.rbegin();
 						pCategory->name=it->name;
@@ -1376,6 +1416,8 @@ void CSearchManager::GetSearchResults( SearchResults &results )
 	Lock lock(this,LOCK_DATA);
 	results.autoCompletePath=m_AutoCompletePath;
 	bool bSearchSubWord=GetSettingBool(L"SearchSubWord");
+	// UXUI-Extreme: retain upstream tokenization/NLS semantics; split once.
+	const ExtremeSearch::Query query(m_SearchText,static_cast<const wchar_t *(*)(const wchar_t*,wchar_t*,int,const wchar_t*)>(GetToken));
 	if (m_AutoCompletePath.IsEmpty())
 	{
 		{
@@ -1384,7 +1426,7 @@ void CSearchManager::GetSearchResults( SearchResults &results )
 			std::vector<const SearchItem*> foundItems;
 			for (std::vector<SearchItem>::const_iterator it=programs.begin();it!=programs.end();++it)
 			{
-				if (it->category==CATEGORY_PROGRAM && it->MatchText(m_SearchText,bSearchSubWord))
+				if (it->category==CATEGORY_PROGRAM && it->MatchText(query,bSearchSubWord))
 				{
 					bool bDuplicate=false;
 					bool bAppResolved=false;
@@ -1417,21 +1459,21 @@ void CSearchManager::GetSearchResults( SearchResults &results )
 
 		{
 			std::vector<SearchItem> &settings=m_bSettingsFound?m_SettingsItems:m_SettingsItemsOld;
+			// UXUI-Extreme: match once and sort the matches instead of the full cache.
+			std::vector<const SearchItem*> foundSettings;
 			for (std::vector<SearchItem>::iterator it=settings.begin();it!=settings.end();++it)
 			{
-				int match=(it->category==CATEGORY_SETTING || it->category==CATEGORY_METROSETTING)?it->MatchText(m_SearchText,bSearchSubWord):0;
+				int match=(it->category==CATEGORY_SETTING || it->category==CATEGORY_METROSETTING)?it->MatchText(query,bSearchSubWord):0;
 				it->rank=(it->rank&0xFFFFFFFE)|(match>>1);
+				if (match) foundSettings.push_back(&*it);
 			}
-			std::sort(settings.begin(),settings.end());
-			for (std::vector<SearchItem>::const_iterator it=settings.begin();it!=settings.end();++it)
+			std::sort(foundSettings.begin(),foundSettings.end(),[](const SearchItem *a,const SearchItem *b) { return *a<*b; });
+			for (const SearchItem *item:foundSettings)
 			{
-				if (it->MatchText(m_SearchText, bSearchSubWord))
-				{
-					if (it->category==CATEGORY_SETTING)
-						results.settings.push_back(it->pInfo);
-					if (it->category==CATEGORY_METROSETTING)
-						results.metrosettings.push_back(it->pInfo);
-				}
+				if (item->category==CATEGORY_SETTING)
+					results.settings.push_back(item->pInfo);
+				if (item->category==CATEGORY_METROSETTING)
+					results.metrosettings.push_back(item->pInfo);
 			}
 		}
 
@@ -1454,46 +1496,14 @@ void CSearchManager::GetSearchResults( SearchResults &results )
 	results.bSearching=(m_LastCompletedId!=m_LastRequestId);
 }
 
-bool CSearchManager::SearchItem::MatchTextInt( const wchar_t *search, const CString &text, bool bSearchSubWord )
+bool CSearchManager::SearchItem::MatchTextInt( const ExtremeSearch::Query &query, const CString &text, bool bSearchSubWord )
 {
-	if (text.IsEmpty()) return false;
-	if (bSearchSubWord)
+	// UXUI-Extreme: Windows remains the authority for linguistic matching.
+	return query.Matches(text,bSearchSubWord,[](const wchar_t *name,const wchar_t *token,bool startsWith)
 	{
-		// split search into tokens and see if all are found
-		for (const wchar_t *pSearch=search;*pSearch;)
-		{
-			wchar_t token[100];
-			pSearch=GetToken(pSearch,token,_countof(token),L" ");
-			if (FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|LINGUISTIC_IGNORECASE|LINGUISTIC_IGNOREDIACRITIC,text,-1,token,-1,NULL,NULL,NULL,0)<0)
-				return false;
-		}
-	}
-	else
-	{
-		// split search into tokens, then see if any of the words start with those tokens
-		for (const wchar_t *pSearch=search;*pSearch;)
-		{
-			wchar_t token[100];
-			pSearch=GetToken(pSearch,token,_countof(token),L" ");
-			bool bFound=false;
-			int len=Strlen(token);
-			for (const wchar_t *pName=text;*pName;)
-			{
-				while (*pName && wcschr(L" \t.,$&[]{}();|",*pName))
-					pName++;
-				if (FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_STARTSWITH|LINGUISTIC_IGNORECASE|LINGUISTIC_IGNOREDIACRITIC,pName,-1,token,len,NULL,NULL,NULL,0)>=0)
-				{
-					bFound=true;
-					break;
-				}
-				while (*pName && !wcschr(L" \t.,$&[]{}();|",*pName))
-					pName++;
-			}
-			if (!bFound)
-				return false;
-		}
-	}
-	return true;
+		DWORD flags=(startsWith?FIND_STARTSWITH:FIND_FROMSTART)|LINGUISTIC_IGNORECASE|LINGUISTIC_IGNOREDIACRITIC;
+		return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,flags,name,-1,token,startsWith?static_cast<int>(wcslen(token)):-1,NULL,NULL,NULL,0)>=0;
+	});
 }
 
 void CSearchManager::LaunchExternalSearch( PIDLIST_ABSOLUTE root, unsigned int categoryHash, const CString &searchText )

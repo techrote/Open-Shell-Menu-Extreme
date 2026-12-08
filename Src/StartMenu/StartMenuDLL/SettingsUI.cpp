@@ -4,6 +4,8 @@
 
 #include "stdafx.h"
 #include "resource.h"
+// UXUI-Extreme: additive native settings controls.
+#include "ExtremeMenuResources.h"
 #include "StartMenuDLL.h"
 #include "StartButton.h"
 #include "Settings.h"
@@ -4384,6 +4386,8 @@ CSetting g_Settings[]={
 	{L"SearchTrack",CSetting::TYPE_BOOL,IDS_SEARCH_TRACK,IDS_SEARCH_TRACK_TIP,1,0,L"SearchBox"},
 	{L"SearchResults",CSetting::TYPE_INT,IDS_SEARCH_MAX2,IDS_SEARCH_MAX_TIP2,5,CSetting::FLAG_MENU_CLASSIC_BOTH,L"SearchBox"},
 	{L"SearchResultsMax",CSetting::TYPE_INT,IDS_SEARCH_MAX3,IDS_SEARCH_MAX_TIP3,20,CSetting::FLAG_MENU_CLASSIC_BOTH,L"SearchBox"},
+	// UXUI-Extreme: bounded debounce with the upstream default preserved.
+	{L"SearchDelay",CSetting::TYPE_INT,IDS_EXTREME_SEARCH_DELAY,IDS_EXTREME_SEARCH_DELAY_TIP,100,0,L"SearchBox"},
 	{L"SearchAutoComplete",CSetting::TYPE_BOOL,IDS_SEARCH_AUTO,IDS_SEARCH_AUTO_TIP,1,0,L"SearchBox"},
 	{L"SearchPrograms",CSetting::TYPE_BOOL,IDS_SEARCH_PROGRAMS,IDS_SEARCH_PROGRAMS_TIP,1,0,L"SearchBox"},
 		{L"SearchPath",CSetting::TYPE_BOOL,IDS_SEARCH_PATH,IDS_SEARCH_PATH_TIP,1,0,L"#SearchPrograms",L"SearchPrograms"},

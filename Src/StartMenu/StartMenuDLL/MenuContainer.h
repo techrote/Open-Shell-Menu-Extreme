@@ -682,6 +682,7 @@ private:
 	bool m_bNoSearchDraw;
 	bool m_bSearchDrawn;
 	bool m_bInSearchUpdate;
+	bool m_bSearchUpdatePending; // UXUI-Extreme: text newer than displayed results.
 	bool m_bDisableProgHover;
 	bool m_bClosing;
 	int m_SearchIndex;
