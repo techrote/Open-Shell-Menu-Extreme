@@ -4142,6 +4142,9 @@ HWND CStyleSettingsPanel::Activate( CSetting *pGroup, const RECT &rect, bool bRe
 
 static CStyleSettingsPanel g_StyleSettingsPanel;
 
+// UXUI-Extreme: an opt-in native panel, using the existing settings session.
+#include "ExtremeMenuPresetsUI.h"
+
 ///////////////////////////////////////////////////////////////////////////////
 
 CSetting g_Settings[]={
@@ -4150,6 +4153,9 @@ CSetting g_Settings[]={
 		{L"Classic1",CSetting::TYPE_RADIO},
 		{L"Classic2",CSetting::TYPE_RADIO},
 		{L"Win7",CSetting::TYPE_RADIO},
+
+// UXUI-Extreme: no preset is applied until the user explicitly stages one.
+{L"ExtremeWorkspace",CSetting::TYPE_GROUP,IDS_EXTREME_WORKSPACE_SETTINGS,0,0,CSetting::FLAG_BASIC,NULL,NULL,&g_ExtremeWorkspacePanel},
 
 {L"Basic",CSetting::TYPE_GROUP,IDS_BASIC_SETTINGS},
 	{L"EnableSettings",CSetting::TYPE_BOOL,0,0,1,CSetting::FLAG_HIDDEN|CSetting::FLAG_NOSAVE},

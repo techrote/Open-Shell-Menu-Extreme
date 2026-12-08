@@ -1,0 +1,63 @@
+# Workspace presets and responsive search
+
+## Native workspace composition
+
+**Workspace presets** is an additional tab in the existing Start menu settings
+window. The original Menu Style tab remains first. Opening or selecting a preset
+only previews its proposed values; **Stage preset** edits the current settings
+session. **OK** saves. **Cancel**, followed by **No** in the upstream save prompt,
+discards that session's changes.
+
+| Preset | Layout | Navigation |
+| --- | --- | --- |
+| Classic Compact | Single classic column | Cascading programs, search on Tab, numeric recent shortcuts |
+| Workshop Two-column | Classic two columns | Visible search, cascading programs, recent entries sorted by name |
+| Programs Desk | Wider Windows 7 layout | Folders-first inline program tree, programs open immediately |
+| Keyboard Launcher | Windows 7 layout | Search takes focus, shorter typing delay, slower submenu hover |
+
+The Current/Proposed table shows all eighteen values before staging. It includes
+menu style, program presentation, folder ordering, search visibility and focus,
+typing delay, width/height, hover delay, scrolling and keyboard navigation.
+Several Windows 7-specific settings are dormant in classic styles.
+
+A preset does not replace custom menu entries, skin selections, pinned paths,
+global hotkeys, search scopes, search tracking or autostart. The existing
+recent-program mode and pinned-program source are captured and retained when
+the menu style's upstream dynamic defaults change. Those two retained values
+become explicit settings when necessary, so they also survive save/restart.
+
+Every required field is checked before any preset value is written.
+Registry/group-policy locks or forced defaults block the entire preset. Invalid
+or missing upstream settings fail closed. This preserves the existing settings
+storage and XML backup format; no parallel profile engine is introduced.
+
+## Search behaviour
+
+**Search typing delay (milliseconds)** appears under the native Search Box
+settings. Its default remains **100 ms**, matching upstream behaviour.
+Runtime values are constrained to **10–1000 ms**. Pressing Enter flushes pending
+text and rebuilds results before activating a selection.
+
+A new query now retires old indexed results immediately under the search data
+lock. A completed autocomplete cache is reused only for the same directory.
+Slow providers must verify the current request generation before publishing
+even an empty result category. Request generations use atomic integers.
+
+Program/settings matching still uses the upstream tokenizer and Windows NLS,
+including case/diacritic handling, quoted phrases and the existing token length
+limit. Tokens are compiled once per result retrieval. Settings are matched once
+and only their matching entries are sorted. The comparison fixture counts work;
+it does not predict physical search latency or provider responsiveness.
+
+The search manager also closes both event handles, joins only successfully
+created worker threads and gives the exit event priority. Cancellation generations
+are invalidated before joining. It does not free shared state beneath a live
+worker; an unresponsive third-party COM provider can still delay shutdown.
+
+## Qualification boundary
+
+The isolated evaluator and exact CI source/artifact identity belong to the
+cumulative mission. These source changes and contract fixtures do not prove
+physical shell behaviour, accessibility, DPI rendering, policy integration or
+owner acceptance. See [the contract fixture guide](../../Tests/Menu/README.md)
+for reproducible commands and the required native interaction checks.

@@ -108,6 +108,8 @@
     <!-- UXUI-Extreme: additive search and settings helpers. -->
     <ClInclude Include="ExtremeSearch.h" />
     <ClInclude Include="ExtremeMenuResources.h" />
+    <ClInclude Include="ExtremeMenuPresets.h" />
+    <ClInclude Include="ExtremeMenuPresetsUI.h" />
     <ClInclude Include="SettingsUI.h" />
     <ClInclude Include="SkinManager.h" />
     <ClInclude Include="stdafx.h" />
