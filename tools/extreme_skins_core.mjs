@@ -119,6 +119,14 @@ export function assets(family, dpi) {
   };
   result.pager_arrows = bmp(arrow * 2, arrow * 2, (x, y) => arrowAtlas(x, y, true), true);
   result.scrollbar_arrows = bmp(arrow * 2, arrow * 3, (x, y) => arrowAtlas(x, y, false), true);
+  const arrowWidth = s(6), arrowHeight = s(8);
+  result.menu_arrow = bmp(arrowWidth, arrowHeight * 2, (x, y) => {
+    const selected = y >= arrowHeight, yy = y % arrowHeight;
+    // Right-pointing chevron, with the native loader providing RTL mirroring.
+    const nx = (x + .5) / arrowWidth, ny = (yy + .5) / arrowHeight;
+    const on = ny >= .125 && ny <= .875 && Math.abs(nx - (.78 - Math.abs(ny - .5) * 1.2)) < .14;
+    return on ? (selected ? [0, 255, 0, 255] : [255, 0, 0, 255]) : [0, 0, 0, 0];
+  }, true);
   return result;
 }
 export function searchAtlas() {
@@ -146,6 +154,7 @@ export function paletteSettings(p) {
     Search_text_background: p.surface, Search_background: p.secondary,
     Search_text_color: p.text + "," + p.muted, Programs_background: "transparent",
     User_text_color: p.text, Caption_text_color: p.text, Search_bitmap_tint1: p.text,
+    Search_arrow: "#000000", Search_arrow_tint1: p.text, Search_arrow_tint2: p.accentText,
     Scrollbar_background: p.surface, Scrollbar_button: p.secondary
   };
   for (const prefix of ["Main_bitmap", "Main_bitmap_search", "Main_bitmap_jump", "Submenu_bitmap", "Main_pager", "Submenu_pager", "Scrollbar_thumb", "Scrollbar_button"]) {
@@ -158,6 +167,8 @@ export function paletteSettings(p) {
   for (const prefix of ["Main", "Main2", "Submenu", "List", "Programs"]) {
     result[prefix + "_text_color"] = [p.text, p.accentText, p.muted, p.accentText].join(",");
     result[prefix + "_arrow_color"] = p.text + "," + p.accentText;
+    result[prefix + "_arrow"] = "#000000";
+    result[prefix + "_arrow_tint1"] = p.text; result[prefix + "_arrow_tint2"] = p.accentText;
     for (const suffix of ["_selection", "_split_selection"]) {
       result[prefix + suffix] = p.accent; result[prefix + suffix + "_tint1"] = p.border;
     }
@@ -171,6 +182,8 @@ export function paletteSettings(p) {
     result[prefix + "_selection"] = p.accent; result[prefix + "_selection_tint1"] = p.border;
     result[prefix + "_text_color"] = [p.accentText, p.accentText, p.accentText, p.accentText].join(",");
     result[prefix + "_arrow_color"] = p.accentText + "," + p.accentText;
+    result[prefix + "_arrow"] = "#000000";
+    result[prefix + "_arrow_tint1"] = p.accentText; result[prefix + "_arrow_tint2"] = p.accentText;
   }
   for (const prefix of ["Main_separator", "Main2_separator", "Submenu_separator", "Main_separatorV", "Submenu_separatorV"]) {
     result[prefix] = "#000000"; result[prefix + "_tint1"] = p.border;
@@ -235,7 +248,7 @@ function geometry(family, dpi, ids, win7) {
   const x1 = [s(4), s(24), s(4)].join(","), x2 = x1 + "," + x1, y = [s(6), s(52), s(6)].join(","), thirds = [s(3), s(3), s(3)].join(",");
   const base = {
     Main_bitmap_slices_X: win7 ? x2 : "0,0,0," + x1, Main_bitmap_slices_Y: y,
-    Main_pattern_mask: ids[win7 ? "pattern2" : "pattern1"],
+    Main_pattern_mask: ids[win7 ? "pattern2" : "pattern1"], Search_arrow_mask: ids.menu_arrow,
     Submenu_bitmap_slices_X: x1, Submenu_bitmap_slices_Y: y, Submenu_bitmap_mask: ids.submenu_thin,
     Main_pager_mask: ids.pager, Main_pager_slices_X: thirds, Main_pager_slices_Y: thirds,
     Submenu_pager_mask: ids.pager, Submenu_pager_slices_X: thirds, Submenu_pager_slices_Y: thirds,
@@ -247,10 +260,12 @@ function geometry(family, dpi, ids, win7) {
     Submenu_separatorV_mask: ids.separatorV, Submenu_separatorV_slices_Y: thirds
   };
   for (const prefix of ["Main", "Main2", "Submenu", "List", "Programs"]) {
+    base[prefix + "_arrow_mask"] = ids.menu_arrow;
     base[prefix + "_selection_mask"] = 0; base[prefix + "_selection_slices_X"] = thirds; base[prefix + "_selection_slices_Y"] = thirds;
     base[prefix + "_split_selection_mask"] = ids.split; base[prefix + "_split_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_split_selection_slices_Y"] = thirds;
   }
   for (const prefix of ["Shutdown", "Shutdown_search", "Shutdown_jump"]) {
+    base[prefix + "_arrow_mask"] = ids.menu_arrow;
     base[prefix + "_selection_mask"] = ids.split; base[prefix + "_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_selection_slices_Y"] = thirds;
   }
   for (const prefix of ["Main_separator", "Main2_separator", "Submenu_separator"]) { base[prefix + "_mask"] = ids.separator; base[prefix + "_slices_X"] = thirds; }

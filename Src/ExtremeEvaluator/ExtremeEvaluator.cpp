@@ -124,9 +124,13 @@ static void PrepareFixtures()
         CreateShortcut(g_Fixtures/L"Menu"/(std::wstring(fixtures[index].name)+L".lnk"),fixtures[index].name,fixtures[index].icon);
 }
 
-static void Configure(int theme,int variation,int style,int dpi,int density=0,int type=1)
+static void Configure(int theme,int variation,int style,int dpi,int density=-1,int type=-1)
 {
     Require(theme>=0 && theme<3 && variation>=0 && variation<3 && style>=0 && style<3,"Invalid evaluator selection.");
+    // Preserve each authored family composition until a control is changed explicitly.
+    if (density<0) density=theme==2?1:0;
+    if (type<0) type=theme==0?0:1;
+    Require(density<3 && type<3,"Invalid spacing or type selection.");
     RegistryKey root(L"Software\\OpenShell\\StartMenu");
     WriteDword(root.key,L"ShowedStyle2",1);
     RegistryKey settings(L"Software\\OpenShell\\StartMenu\\Settings");
@@ -283,26 +287,51 @@ static HWND WaitWindow(const Child &child,const wchar_t *className,DWORD timeout
     return NULL;
 }
 
-static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &height)
+static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &height,std::string &failure)
 {
-    if (!IsWindow(window) || !IsWindowVisible(window)) return false;
-    ShowWindow(window,SW_SHOW);
-    SetForegroundWindow(window);
-    SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE);
-    UpdateWindow(window);
-    DwmFlush();
-    Sleep(150);
+    auto fail=[&](const std::string &reason) { failure=reason; return false; };
+    if (!IsWindow(window) || !IsWindowVisible(window))
+        return fail("Native window was closed or hidden before capture.");
     RECT rect={};
-    if (!GetWindowRect(window,&rect)) return false;
+    if (!GetWindowRect(window,&rect)) return fail("GetWindowRect failed.");
     width=rect.right-rect.left; height=rect.bottom-rect.top;
-    if (width<120 || height<80 || width>8192 || height>8192) return false;
     RECT desktop={GetSystemMetrics(SM_XVIRTUALSCREEN),GetSystemMetrics(SM_YVIRTUALSCREEN),0,0};
     desktop.right=desktop.left+GetSystemMetrics(SM_CXVIRTUALSCREEN);
     desktop.bottom=desktop.top+GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    auto geometry=[&]()
+    {
+        std::ostringstream detail;
+        detail<<" rect=("<<rect.left<<','<<rect.top<<','<<rect.right<<','<<rect.bottom
+            <<") desktop=("<<desktop.left<<','<<desktop.top<<','<<desktop.right<<','<<desktop.bottom<<')';
+        return detail.str();
+    };
+    if (width<120 || height<80 || width>8192 || height>8192)
+        return fail("Native window has invalid capture dimensions."+geometry());
+    if (width>desktop.right-desktop.left || height>desktop.bottom-desktop.top)
+        return fail("Native window exceeds the available desktop."+geometry());
+    // The no-hook developer menu may start one border pixel beyond the taskbar.
+    // Reposition this exact process-owned window, without changing its size or DPI.
+    int x=desktop.left+(desktop.right-desktop.left-width)/2;
+    int y=desktop.top+(desktop.bottom-desktop.top-height)/2;
+    if (!SetWindowPos(window,HWND_TOPMOST,x,y,0,0,SWP_NOSIZE|SWP_SHOWWINDOW))
+        return fail("Cannot position native window for capture."+geometry());
+    SetForegroundWindow(window);
+    UpdateWindow(window);
+    DwmFlush();
+    Sleep(150);
+    if (!IsWindowVisible(window) || !GetWindowRect(window,&rect))
+        return fail("Native window disappeared while being positioned.");
     if (rect.left<desktop.left || rect.top<desktop.top || rect.right>desktop.right || rect.bottom>desktop.bottom)
-        return false; // Never claim a clipped/offscreen native window as a complete capture.
+        return fail("Native window remains clipped after positioning."+geometry());
     HDC screen=GetDC(NULL),memory=CreateCompatibleDC(screen);
     HBITMAP bitmap=CreateCompatibleBitmap(screen,width,height);
+    if (!screen || !memory || !bitmap)
+    {
+        if(bitmap) DeleteObject(bitmap);
+        if(memory) DeleteDC(memory);
+        if(screen) ReleaseDC(NULL,screen);
+        return fail("Cannot allocate a native capture surface.");
+    }
     HGDIOBJ old=SelectObject(memory,bitmap);
     bool ok=BitBlt(memory,0,0,width,height,screen,rect.left,rect.top,SRCCOPY|CAPTUREBLT)!=FALSE;
     SelectObject(memory,old);
@@ -329,6 +358,7 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
     DeleteObject(bitmap);
     DeleteDC(memory);
     ReleaseDC(NULL,screen);
+    if(!ok) failure="Screen BitBlt or PNG encoder failed."+geometry();
     return ok;
 }
 
@@ -422,7 +452,9 @@ static int CaptureMatrix(const fs::path &output)
             windowDpi=GetDpiForWindow(window);
             gdi=GetGuiResources(child.process,GR_GDIOBJECTS);
             users=GetGuiResources(child.process,GR_USEROBJECTS);
-            Require(CaptureWindow(window,output/(scenario.name+L".png"),width,height),"Native window capture failed or clipped.");
+            std::string captureFailure;
+            if (!CaptureWindow(window,output/(scenario.name+L".png"),width,height,captureFailure))
+                throw std::runtime_error(captureFailure);
         }
         catch (const std::exception &exception) { error=exception.what(); }
         if (child.process)
@@ -548,7 +580,7 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
             FillCombo(ID_STYLE,{kStyles[0],kStyles[1],kStyles[2]},2);
             FillCombo(ID_DPI,{L"Use this display",L"96 / 100%",L"120 / 125%",L"144 / 150%",L"168 / 175%",L"192 / 200%",L"216 / 225%",L"240 / 250%"},0);
             FillCombo(ID_DENSITY,{L"Compact",L"Comfortable",L"Touch"},0);
-            FillCombo(ID_TYPE,{L"9 pt",L"10 pt",L"12 pt"},1);
+            FillCombo(ID_TYPE,{L"9 pt",L"10 pt",L"12 pt"},0);
             AddControl(L"BUTTON",L"Apply selection and open menu",WS_TABSTOP|BS_DEFPUSHBUTTON,ID_APPLY,24,280,270,38);
             AddControl(L"BUTTON",L"All menu settings",WS_TABSTOP,ID_SETTINGS,316,280,270,38);
             AddControl(L"BUTTON",L"Explorer settings",WS_TABSTOP,ID_EXPLORER,608,280,270,38);
@@ -569,6 +601,8 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
             {
                 int theme=Selection(ID_THEME);
                 FillCombo(ID_VARIATION,{kVariations[theme][0],kVariations[theme][1],kVariations[theme][2]},0);
+                SendDlgItemMessageW(window,ID_DENSITY,CB_SETCURSEL,theme==2?1:0,0);
+                SendDlgItemMessageW(window,ID_TYPE,CB_SETCURSEL,theme==0?0:1,0);
                 return 0;
             }
             if (HIWORD(wParam)!=BN_CLICKED) break;

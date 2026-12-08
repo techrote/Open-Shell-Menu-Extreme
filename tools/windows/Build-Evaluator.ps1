@@ -56,6 +56,7 @@ try {
         $process.Dispose()
     }
     & (Join-Path $PSScriptRoot 'Test-PackageContract.ps1')
+    & (Join-Path $PSScriptRoot 'Test-SandboxConfiguration.ps1')
     & (Join-Path $PSScriptRoot 'Package-Evaluator.ps1') -ExpectedSource $source
 } finally {
     Pop-Location

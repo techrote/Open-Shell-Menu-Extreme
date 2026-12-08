@@ -8,6 +8,7 @@
 #include "StartMenuDLL.h"
 // UXUI-Extreme: package guard precedes settings migration and initialization.
 #include "ExtremeEvaluation.h"
+#include "ExtremeMenuResources.h"
 #include "Settings.h"
 #include "Translations.h"
 #include "ResourceHelper.h"
@@ -42,6 +43,8 @@ static int g_LoadDialogs[]=
 	IDD_CUSTOMMENU,0x04000000,
 	IDD_CUSTOMMENU7,0x04000000,
 	IDD_STYLESETTINGS,0x04000000,
+	// UXUI-Extreme: the settings host preloads all panel templates before creation.
+	IDD_EXTREME_WORKSPACE,0x04000000,
 	IDD_CUSTOMLIST,0x04000000,
 	IDD_PROGRESS,0x04000004,
 	0

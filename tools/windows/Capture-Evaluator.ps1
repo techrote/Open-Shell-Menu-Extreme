@@ -82,7 +82,7 @@ try {
     if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
     $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
     if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $manifest.source.commit) { throw 'Capture report source identity differs from the package.' }
-    if (@($report.failures).Count -or @($report.captures).Count -lt 6) { throw 'Native capture matrix is incomplete.' }
+    if (@($report.failures).Count -or $report.expectedCaptures -lt 19 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
     Add-Type -AssemblyName System.Drawing
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
@@ -108,6 +108,11 @@ try {
             $images += [ordered]@{path=$relative;scenario=$capture.scenario;width=$bitmap.Width;height=$bitmap.Height;dpi=$capture.dpi;sha256=$hash;sampledColours=$colours.Count}
         } finally { $bitmap.Dispose() }
     }
+    $requiredNames = @()
+    foreach ($family in 1..3) { foreach ($layout in 1..3) { $requiredNames += "menu-$family-layout-$layout-96dpi.png" } }
+    $requiredNames += @('foundry-win7-144dpi.png', 'foundry-win7-192dpi.png', 'workshop-olive.png', 'foundry-patina.png', 'slate-dusk.png', 'native-menu-settings.png', 'native-skin-options.png', 'native-workspace-presets.png', 'native-explorer-settings.png', 'native-search-resource.png')
+    $missing = @($requiredNames | Where-Object { !$seen.Contains($_) })
+    if ($missing.Count) { throw ('Required native captures are missing: ' + ($missing -join ', ')) }
     if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -122,6 +127,16 @@ try {
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
+    # Retain machine-readable adverse reports in logs as well as the artifact.
+    foreach ($name in @('guard-probe.json', 'skin-probe.json', 'capture-report.json', 'capture-checks.json')) {
+        $file = Join-Path $output $name
+        if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
+            try {
+                $json = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 32 -Compress
+                Write-Host ('EXTREME_REPORT_JSON:' + $name + ':' + $json)
+            } catch { Write-Warning "Could not parse retained native report $name; inspect the artifact." }
+        }
+    }
     # Three fixture-only native windows can also be reviewed through the CI log if
     # an executor is disconnected. The normal image artifact remains the primary record.
     foreach ($name in @('menu-1-layout-2-96dpi.png', 'menu-2-layout-3-96dpi.png', 'menu-3-layout-3-96dpi.png')) {

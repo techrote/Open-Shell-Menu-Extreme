@@ -129,6 +129,8 @@ test("fractional DPI resource dimensions match native integer slices for every m
       checkImage(map,s,"Main_pager",2); checkImage(map,s,"Submenu_pager",2);
       checkImage(map,s,"Scrollbar_thumb",3); checkImage(map,s,"Scrollbar_button",3);
       assert.deepEqual(dimensions(map.get(s.Main_bitmap_mask)),dimensions(map.get(s.Main_pattern_mask)));
+      assert.deepEqual(dimensions(map.get(s.Main_arrow_mask)),{width:Math.floor((6*dpi+48)/96),height:2*Math.floor((8*dpi+48)/96),bpp:32});
+      assert.equal(s.Main_arrow_mask,s.Submenu_arrow_mask);
       if (style==="win7") {
         checkImage(map,s,"Main_bitmap_search"); checkImage(map,s,"Main_bitmap_jump");
         assert.deepEqual(dimensions(map.get(s.Main_bitmap_search_mask)),dimensions(map.get(s.Main_pattern_search_mask)));

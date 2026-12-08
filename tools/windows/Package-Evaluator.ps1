@@ -27,10 +27,22 @@ if ((Get-AuthenticodeSignature -LiteralPath $workbench).Status -ne 'NotSigned') 
 Copy-Item -LiteralPath $workbench -Destination $package
 $skins = Join-Path $package 'Skins'
 New-Item -ItemType Directory -Path $skins | Out-Null
-$skinFiles = @(Get-ChildItem -Path (Join-Path $repo 'build/bin/Skins/*.skin*'))
-if (@($skinFiles | Where-Object Name -Like 'Extreme*.skin*').Count -lt 6) { throw 'The six Extreme skin resources are missing.' }
-$skinFiles | Copy-Item -Destination $skins
-foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1')) {
+foreach ($skin in $receipt.skins) {
+    $file = Join-Path $checkpoint ("Skins/" + $skin.path)
+    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $skin.sha256) { throw "Native checkpoint skin changed: $($skin.path)." }
+    Copy-Item -LiteralPath $file -Destination $skins
+}
+$inventory = Get-Content -LiteralPath (Join-Path $repo 'Src/Skins/Extreme/generated/generated-inventory.json') -Raw | ConvertFrom-Json
+$extremeNames = @($inventory.families | ForEach-Object { $_.files })
+$uniqueNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+if ($extremeNames.Count -ne 6) { throw 'The generated inventory must identify all six Extreme skin resources.' }
+foreach ($name in $extremeNames) {
+    if ($name -notmatch '^Extreme [A-Za-z0-9 -]+\.skin7?$' -or !$uniqueNames.Add($name)) { throw "Invalid or duplicate generated skin output: $name" }
+    $file = Join-Path $repo ("build/bin/Skins/" + $name)
+    if (!(Test-Path -LiteralPath $file)) { throw "The generated skin was not compiled: $name" }
+    Copy-Item -LiteralPath $file -Destination $skins
+}
+foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'SandboxConfig.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $package
 }
 'Isolated evaluator only. Keep this file beside every supplied native executable and DLL. It is an accidental-launch guard, not cryptographic VM attestation.' | Set-Content -LiteralPath (Join-Path $package 'EVALUATOR-ONLY') -Encoding ascii
