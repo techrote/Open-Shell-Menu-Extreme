@@ -1459,21 +1459,22 @@ void CSearchManager::GetSearchResults( SearchResults &results )
 
 		{
 			std::vector<SearchItem> &settings=m_bSettingsFound?m_SettingsItems:m_SettingsItemsOld;
-			// UXUI-Extreme: match once and sort the matches instead of the full cache.
-			std::vector<const SearchItem*> foundSettings;
+			// UXUI-Extreme: match once, retaining the upstream mutable-cache sort
+			// so comparator-equivalent items keep the same ordering behaviour.
 			for (std::vector<SearchItem>::iterator it=settings.begin();it!=settings.end();++it)
 			{
 				int match=(it->category==CATEGORY_SETTING || it->category==CATEGORY_METROSETTING)?it->MatchText(query,bSearchSubWord):0;
 				it->rank=(it->rank&0xFFFFFFFE)|(match>>1);
-				if (match) foundSettings.push_back(&*it);
+				it->bQueryMatch=(match!=0);
 			}
-			std::sort(foundSettings.begin(),foundSettings.end(),[](const SearchItem *a,const SearchItem *b) { return *a<*b; });
-			for (const SearchItem *item:foundSettings)
+			std::sort(settings.begin(),settings.end());
+			for (const SearchItem &item:settings)
 			{
-				if (item->category==CATEGORY_SETTING)
-					results.settings.push_back(item->pInfo);
-				if (item->category==CATEGORY_METROSETTING)
-					results.metrosettings.push_back(item->pInfo);
+				if (!item.bQueryMatch) continue;
+				if (item.category==CATEGORY_SETTING)
+					results.settings.push_back(item.pInfo);
+				if (item.category==CATEGORY_METROSETTING)
+					results.metrosettings.push_back(item.pInfo);
 			}
 		}
 

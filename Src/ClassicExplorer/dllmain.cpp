@@ -183,7 +183,7 @@ extern "C" BOOL WINAPI DllMain( HINSTANCE hInstance, DWORD dwReason, LPVOID lpRe
 		settings[SETTING_FILE_EXPLORER].LoadValue(regSettings,regSettingsUser,regPolicy,regPolicyUser);
 		if (_wcsicmp(exe,L"regsvr32.exe")!=0 && _wcsicmp(exe,L"msiexec.exe")!=0 && _wcsicmp(exe,L"ClassicExplorerSettings.exe")!=0 && !g_bExplorerExe
 			// UXUI-Extreme: the isolated settings host is not an Explorer injection target.
-			&& !(ExtremeEvaluation::IsEvaluatorPackage(hInstance) && ExtremeEvaluation::IsDisposableMachine() && _wcsicmp(exe,L"ExtremeEvaluator.exe")==0))
+			&& !(ExtremeEvaluation::IsEvaluatorPackage(hInstance) && ExtremeEvaluation::IsAuthorizedChildEnvironment() && _wcsicmp(exe,L"ExtremeEvaluator.exe")==0))
 		{
 			// some arbitrary app
 			settings[SETTING_SHARE_OVERLAY].LoadValue(regSettings,regSettingsUser,regPolicy,regPolicyUser);

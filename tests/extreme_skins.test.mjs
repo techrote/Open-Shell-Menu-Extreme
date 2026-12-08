@@ -79,7 +79,7 @@ function checkImage(map, settings, name, states = 1) {
   assert.equal(sum(settings[name + "_slices_X"]), d.width, name + " X slices");
   assert.equal(sum(settings[name + "_slices_Y"]) * states, d.height, name + " Y slices");
 }
-test("the catalog has nine distinct qualified base colourways and six native targets", () => {
+test("the catalog has nine distinct base colourways with checked contrast and six native targets", () => {
   validateCatalog(catalog);
   assert.equal(catalog.families.reduce((n,f) => n+f.colorways.length,0),9);
   assert.equal(Object.keys(files).filter(x => x.endsWith(".vcxproj")).length,6);
@@ -92,6 +92,11 @@ test("the catalog has nine distinct qualified base colourways and six native tar
 test("malformed, duplicate, path-like and low contrast catalog values fail closed", () => {
   for (const mutate of [
     x => x.schemaVersion=99,
+    x => delete x.families[0].id,
+    x => delete x.families[0].colorways[0].id,
+    x => delete x.families[0].colorways[0].name,
+    x => x.families[1].directory=x.families[0].directory.toUpperCase(),
+    x => x.families[1].name="Extreme WORKSHOP",
     x => x.families[0].directory="../Escape",
     x => x.families[0].fontPoints=5000,
     x => x.families[0].textureEnabled="true",

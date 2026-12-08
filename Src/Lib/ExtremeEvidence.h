@@ -6,8 +6,13 @@
 #include <filesystem>
 
 #ifndef EXTREME_SOURCE_COMMIT
-#define EXTREME_SOURCE_COMMIT "unrecorded"
+#define EXTREME_SOURCE_COMMIT unrecorded
 #endif
+// Stringify a validated forty-hex-digit token after macro expansion. This avoids
+// command-line quoting differences between MSBuild, cl.exe and PowerShell.
+#define EXTREME_STRINGIZE_INNER(value) #value
+#define EXTREME_STRINGIZE(value) EXTREME_STRINGIZE_INNER(value)
+#define EXTREME_SOURCE_ID EXTREME_STRINGIZE(EXTREME_SOURCE_COMMIT)
 
 namespace ExtremeEvidence
 {

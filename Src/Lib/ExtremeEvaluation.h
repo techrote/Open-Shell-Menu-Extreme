@@ -49,8 +49,19 @@ inline bool IsEvaluatorProcess()
         || _wcsicmp(name,L"ExtremeEvaluator.exe")==0;
 }
 
+// Kernel32-only checks for DllMain. The workbench sets this process-local
+// handshake only after validating the account outside the loader lock.
+inline bool IsAuthorizedChildEnvironment()
+{
+    return EnvironmentEquals(L"OPEN_SHELL_EXTREME_DISPOSABLE_SESSION",L"1")
+        && (EnvironmentEquals(L"USERNAME",L"WDAGUtilityAccount")
+            || (EnvironmentEquals(L"GITHUB_ACTIONS",L"true")
+                && EnvironmentEquals(L"RUNNER_ENVIRONMENT",L"github-hosted")
+                && EnvironmentEquals(L"RUNNER_OS",L"Windows")));
+}
+
 inline bool CanLoadModule(HMODULE module)
 {
-    return !IsEvaluatorPackage(module) || (IsDisposableMachine() && IsEvaluatorProcess());
+    return !IsEvaluatorPackage(module) || (IsAuthorizedChildEnvironment() && IsEvaluatorProcess());
 }
 }

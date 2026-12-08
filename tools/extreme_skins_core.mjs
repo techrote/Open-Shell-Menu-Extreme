@@ -21,10 +21,10 @@ export function validateCatalog(catalog) {
   if (!Array.isArray(catalog.families) || catalog.families.length < 1 || catalog.families.length > 8) throw new Error("Catalog requires 1..8 families");
   const ids = new Set(), names = new Set(), directories = new Set();
   for (const f of catalog.families) {
-    if (!/^[a-z][a-z0-9-]{0,31}$/.test(f.id) || ids.has(f.id)) throw new Error("Invalid or duplicate family id");
-    if (!/^Extreme [A-Za-z ]{1,40}$/.test(f.name) || names.has(f.name)) throw new Error("Invalid or duplicate family name");
-    if (!/^[A-Z][A-Za-z0-9]{0,31}$/.test(f.directory) || directories.has(f.directory)) throw new Error("Invalid or duplicate family directory");
-    ids.add(f.id); names.add(f.name); directories.add(f.directory);
+    if (typeof f.id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(f.id) || ids.has(f.id)) throw new Error("Invalid or duplicate family id");
+    if (typeof f.name !== "string" || !/^Extreme [A-Za-z ]{1,40}$/.test(f.name) || names.has(f.name.toLowerCase())) throw new Error("Invalid or duplicate family name");
+    if (typeof f.directory !== "string" || !/^[A-Z][A-Za-z0-9]{0,31}$/.test(f.directory) || directories.has(f.directory.toLowerCase())) throw new Error("Invalid or duplicate family directory");
+    ids.add(f.id); names.add(f.name.toLowerCase()); directories.add(f.directory.toLowerCase());
     if (!["woven", "brushed", "grain"].includes(f.texture)) throw new Error("Unknown authored texture");
     if (!["compact", "comfortable", "touch"].includes(f.density)) throw new Error("Unknown density");
     if (![9, 10, 12].includes(f.fontPoints)) throw new Error("Font size must use a bounded native size option");
@@ -34,9 +34,9 @@ export function validateCatalog(catalog) {
     if (!Array.isArray(f.colorways) || !f.colorways.length || f.colorways.length > 8) throw new Error("Family requires 1..8 colorways");
     const seen = new Set(), seenNames = new Set();
     for (const p of f.colorways) {
-      if (!/^[a-z][a-z0-9-]{0,31}$/.test(p.id) || seen.has(p.id)) throw new Error("Invalid or duplicate colorway id");
-      if (!/^[A-Za-z][A-Za-z0-9 -]{0,39}$/.test(p.name) || seenNames.has(p.name)) throw new Error("Invalid or duplicate colorway name");
-      seen.add(p.id); seenNames.add(p.name);
+      if (typeof p.id !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(p.id) || seen.has(p.id)) throw new Error("Invalid or duplicate colorway id");
+      if (typeof p.name !== "string" || !/^[A-Za-z][A-Za-z0-9 -]{0,39}$/.test(p.name) || seenNames.has(p.name.toLowerCase())) throw new Error("Invalid or duplicate colorway name");
+      seen.add(p.id); seenNames.add(p.name.toLowerCase());
       for (const key of COLOR_KEYS) rgb(p[key]);
       for (const [fg, bg] of [["text", "surface"], ["text", "secondary"], ["text", "newSurface"], ["accentText", "accent"]]) {
         if (contrast(p[fg], p[bg]) < 4.5) throw new Error(f.id + "/" + p.id + ": " + fg + "/" + bg + " below 4.5:1");

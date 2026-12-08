@@ -100,8 +100,9 @@ private:
 		const CItemManager::ItemInfo *pInfo;
 		int rank; // ignore the item if rank<0
 		bool bMetroLink;
+		bool bQueryMatch; // UXUI-Extreme: transient result of the current query.
 
-		SearchItem( void ) { category=CATEGORY_INVALID; pInfo=NULL; rank=0; bMetroLink=false; }
+		SearchItem( void ) { category=CATEGORY_INVALID; pInfo=NULL; rank=0; bMetroLink=bQueryMatch=false; }
 
 		// 0 - no match, 1 - match keywords, 2 - match name
 		int MatchText( const ExtremeSearch::Query &query, bool bSearchSubWord ) const { return MatchTextInt(query,name,bSearchSubWord)?2:(MatchTextInt(query,keywords,bSearchSubWord)?1:0); }

@@ -448,7 +448,7 @@ static int CaptureMatrix(const fs::path &output)
         }
     }
     std::ostringstream report;
-    report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_COMMIT)
+    report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
         <<",\"qualification\":\"automated native Windows runner capture; physical shell qualification pending\","
         <<"\"dpiMechanism\":\"Open-Shell OverrideDPI; not a change to Windows display scaling\","
         <<"\"expectedCaptures\":"<<scenarios.size()<<",\"captures\":["<<captures.str()<<"],\"failures\":["<<failures.str()<<"]}";
@@ -686,6 +686,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
             L"Open-Shell Extreme evaluator",MB_OK|MB_ICONINFORMATION);
         return 2;
     }
+    // Only this process and its children receive the handshake. No persistent
+    // user/machine environment or production setting is changed.
+    if (!SetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_DISPOSABLE_SESSION",L"1")) return 3;
     wchar_t path[32768]={};
     DWORD length=GetModuleFileNameW(NULL,path,_countof(path));
     if (!length || length>=_countof(path)) return 3;
@@ -714,7 +717,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
     {
         fs::create_directories(g_Evidence);
         ExtremeEvidence::Write((g_Evidence/L"evaluator-failure.json").c_str(),
-            "{\"sourceCommit\":"+ExtremeEvidence::Quote(EXTREME_SOURCE_COMMIT)+",\"error\":"+ExtremeEvidence::Quote(error.what())+"}");
+            "{\"sourceCommit\":"+ExtremeEvidence::Quote(EXTREME_SOURCE_ID)+",\"error\":"+ExtremeEvidence::Quote(error.what())+"}");
         code=1;
     }
     CloseChild(g_Child);

@@ -145,8 +145,102 @@
           "boolean",
           "null"
         ],
-        "maxLength": 256
+        "maxLength": 256,
+        "minimum": -1000000000000,
+        "maximum": 1000000000000
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9.-]{0,63}$"
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "workshop"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "cobalt",
+              "olive",
+              "oxblood"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "woven"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "foundry"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "copper",
+              "patina",
+              "graphite"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "brushed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "slate"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "blue",
+              "stone",
+              "dusk"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "grain"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }
