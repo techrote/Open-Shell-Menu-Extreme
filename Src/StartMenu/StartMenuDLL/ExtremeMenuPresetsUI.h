@@ -56,7 +56,7 @@ public:
 	void Refresh( void )
 	{
 		if (!m_Presets.m_hWnd) return;
-		int selected=m_Presets.GetCurSel();
+		int selected=static_cast<int>(m_Presets.SendMessage(CB_GETCURSEL));
 		if (selected<0 || selected>=static_cast<int>(ExtremeMenuPresets::PresetCount)) return;
 		const auto &preset=ExtremeMenuPresets::Presets[selected];
 		SetDlgItemText(IDC_EXTREME_PRESET_DESC,preset.description);
@@ -98,20 +98,20 @@ public:
 			}
 		}
 		m_Values.SetRedraw(FALSE);
-		m_Values.DeleteAllItems();
+		ListView_DeleteAllItems(m_Values);
 		for (int i=0;i<ExtremeMenuPresets::FIELD_COUNT;++i)
 		{
-			m_Values.InsertItem(i,ExtremeMenuPresets::Fields[i].label);
-			m_Values.SetItemText(i,1,current[i]);
-			m_Values.SetItemText(i,2,FormatValue(i,preset.values[i]));
+			InsertRow(i,ExtremeMenuPresets::Fields[i].label);
+			SetCell(i,1,current[i]);
+			SetCell(i,2,FormatValue(i,preset.values[i]));
 		}
 		const wchar_t *preservedLabels[2]={L"Pinned program source (retained)",L"Recent program mode (retained)"};
 		for (int i=0;i<2;++i)
 		{
 			int row=ExtremeMenuPresets::FIELD_COUNT+i;
-			m_Values.InsertItem(row,preservedLabels[i]);
-			m_Values.SetItemText(row,1,preserved[i]);
-			m_Values.SetItemText(row,2,preserved[i]);
+			InsertRow(row,preservedLabels[i]);
+			SetCell(row,1,preserved[i]);
+			SetCell(row,2,preserved[i]);
 		}
 		m_Values.SetRedraw(TRUE);
 		m_Values.Invalidate();
@@ -122,8 +122,29 @@ public:
 	}
 
 private:
-	CComboBox m_Presets;
-	CListViewCtrl m_Values;
+	CWindow m_Presets;
+	CWindow m_Values;
+
+	// The host uses ATL CWindow and Win32 controls, not WTL control wrappers.
+	void InsertColumn( int index, const wchar_t *text, int width )
+	{
+		LVCOLUMN column={LVCF_FMT|LVCF_TEXT|LVCF_WIDTH,LVCFMT_LEFT,width,const_cast<wchar_t*>(text)};
+		ListView_InsertColumn(m_Values,index,&column);
+	}
+
+	void InsertRow( int index, const wchar_t *text )
+	{
+		LVITEM item={LVIF_TEXT,index,0,0,0,const_cast<wchar_t*>(text)};
+		ListView_InsertItem(m_Values,&item);
+	}
+
+	void SetCell( int row, int column, const wchar_t *text )
+	{
+		LVITEM item={0};
+		item.iSubItem=column;
+		item.pszText=const_cast<wchar_t*>(text);
+		m_Values.SendMessage(LVM_SETITEMTEXT,row,reinterpret_cast<LPARAM>(&item));
+	}
 
 	static CString FormatValue( int field, int value )
 	{
@@ -141,9 +162,9 @@ private:
 		m_Values.GetClientRect(&rect);
 		int width=(rect.right-rect.left)-8;
 		if (width<80) width=80;
-		m_Values.SetColumnWidth(0,width*50/100);
-		m_Values.SetColumnWidth(1,width*25/100);
-		m_Values.SetColumnWidth(2,width-width*50/100-width*25/100);
+		ListView_SetColumnWidth(m_Values,0,width*50/100);
+		ListView_SetColumnWidth(m_Values,1,width*25/100);
+		ListView_SetColumnWidth(m_Values,2,width-width*50/100-width*25/100);
 	}
 
 	LRESULT OnInitDialog( UINT, WPARAM, LPARAM, BOOL& )
@@ -152,13 +173,13 @@ private:
 		EnableThemeDialogTexture(m_hWnd,ETDT_ENABLETAB);
 		m_Presets=GetDlgItem(IDC_EXTREME_PRESET);
 		m_Values=GetDlgItem(IDC_EXTREME_PRESET_VALUES);
-		m_Values.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
-		m_Values.InsertColumn(0,L"Setting",LVCFMT_LEFT,240);
-		m_Values.InsertColumn(1,L"Current",LVCFMT_LEFT,110);
-		m_Values.InsertColumn(2,L"Proposed",LVCFMT_LEFT,110);
+		ListView_SetExtendedListViewStyle(m_Values,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+		InsertColumn(0,L"Setting",240);
+		InsertColumn(1,L"Current",110);
+		InsertColumn(2,L"Proposed",110);
 		for (const auto &preset:ExtremeMenuPresets::Presets)
-			m_Presets.AddString(preset.name);
-		m_Presets.SetCurSel(0);
+			m_Presets.SendMessage(CB_ADDSTRING,0,reinterpret_cast<LPARAM>(preset.name));
+		m_Presets.SendMessage(CB_SETCURSEL,0);
 		Refresh();
 		return TRUE;
 	}
@@ -178,7 +199,7 @@ private:
 
 	LRESULT OnApply( WORD, WORD, HWND, BOOL& )
 	{
-		int selected=m_Presets.GetCurSel();
+		int selected=static_cast<int>(m_Presets.SendMessage(CB_GETCURSEL));
 		if (selected<0) return 0;
 		std::size_t blocked;
 		ExtremeMenuPresets::Result result;
