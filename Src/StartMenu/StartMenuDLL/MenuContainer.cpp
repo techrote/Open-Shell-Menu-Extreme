@@ -489,6 +489,15 @@ LRESULT CALLBACK CMenuContainer::SubclassSearchBox( HWND hWnd, UINT uMsg, WPARAM
 		}
 		if (wParam==VK_RETURN)
 		{
+			// UXUI-Extreme: submit pending text and rebuild current results before
+			// Enter can activate a selection from the preceding query.
+			if (pParent->m_bSearchUpdatePending)
+			{
+				pParent->KillTimer(TIMER_SEARCH);
+				pParent->UpdateSearchResults(false);
+				if (::IsWindow(s_SearchMenu))
+					::SendMessage(s_SearchMenu,MCM_REFRESH,0,0);
+			}
 			// forward Enter to the submenu, or execute the current string
 			CMenuContainer *pSearchMenu=s_Menus[s_Menus.size()-1];
 			bool bShift=GetKeyState(VK_SHIFT)<0;
@@ -728,6 +737,7 @@ CMenuContainer::CMenuContainer( CMenuContainer *pParent, int index, int options,
 	m_bNoSearchDraw=false;
 	m_bSearchDrawn=false;
 	m_bInSearchUpdate=false;
+	m_bSearchUpdatePending=false;
 	m_bDisableProgHover=false;
 	m_bClosing=false;
 	m_bRefreshItems=false;
@@ -5056,7 +5066,11 @@ LRESULT CMenuContainer::OnEditChange( WORD wNotifyCode, WORD wID, HWND hWndCtl, 
 	DoEnvironmentSubst(text,_countof(text));
 	unsigned int hash=CalcFNVHash(text);
 	if (m_SearchHash!=hash && !m_bInSearchUpdate)
-		SetTimer(TIMER_SEARCH,100);
+	{
+		// UXUI-Extreme: configurable, bounded debounce; upstream 100 ms default.
+		m_bSearchUpdatePending=true;
+		SetTimer(TIMER_SEARCH,ExtremeSearch::ClampDelayMs(GetSettingInt(L"SearchDelay")));
+	}
 	m_SearchHash=hash;
 	return 0;
 }
@@ -5066,6 +5080,7 @@ void CMenuContainer::UpdateSearchResults( bool bForceShowAll )
 	if (m_bInSearchUpdate)
 		return;
 	m_bInSearchUpdate=true;
+	m_bSearchUpdatePending=false;
 	wchar_t text[256];
 	m_SearchBox.GetWindowText(text,_countof(text));
 	DoEnvironmentSubst(text,_countof(text));

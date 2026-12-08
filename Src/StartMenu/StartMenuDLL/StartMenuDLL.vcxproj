@@ -107,6 +107,11 @@
     <ClInclude Include="ProgramsTree.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SearchManager.h" />
+    <!-- UXUI-Extreme: additive search and settings helpers. -->
+    <ClInclude Include="ExtremeSearch.h" />
+    <ClInclude Include="ExtremeMenuResources.h" />
+    <ClInclude Include="ExtremeMenuPresets.h" />
+    <ClInclude Include="ExtremeMenuPresetsUI.h" />
     <ClInclude Include="SettingsUI.h" />
     <ClInclude Include="SkinManager.h" />
     <ClInclude Include="stdafx.h" />
@@ -138,6 +143,7 @@
     <ResourceCompile Include="StartMenuDLL.rc" />
   </ItemGroup>
   <ItemGroup>
+    <Text Include="ExtremeMenuSettings.rc2" />
     <Text Include="SkinDescription.txt" />
     <Text Include="SkinDescription7.txt" />
   </ItemGroup>

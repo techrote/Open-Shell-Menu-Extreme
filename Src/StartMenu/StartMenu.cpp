@@ -14,6 +14,7 @@
 #include "Legacy.h"
 // UXUI-Extreme: disposable evaluator command gate, independent of shell hooks.
 #include "ExtremeEvaluation.h"
+#include "StartMenuDLL/ExtremeMenuResources.h"
 
 #include "StartMenuDLL\StartMenuDLL.h"
 #include "StartMenuDLL\SettingsUI.h"
@@ -472,7 +473,7 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 			|| wcscmp(argv[1],L"-testworkspace")==0);
 		if (allowed && wcscmp(argv[1],L"-testskin")==0) evaluatorTab=IDS_SKIN_SETTINGS;
 		// The workspace tab id is defined by the isolated fork resource.
-		if (allowed && wcscmp(argv[1],L"-testworkspace")==0) evaluatorTab=22002;
+		if (allowed && wcscmp(argv[1],L"-testworkspace")==0) evaluatorTab=IDS_EXTREME_WORKSPACE_SETTINGS;
 		if (argv) LocalFree(argv);
 		if (!ExtremeEvaluation::IsDisposableMachine() || !allowed)
 		{

@@ -5,6 +5,9 @@
 #pragma once
 
 #include "ItemManager.h"
+// UXUI-Extreme: compile queries once and synchronize cancellation generations.
+#include "ExtremeSearch.h"
+#include <atomic>
 #include <atldbcli.h>
 #include <vector>
 #include <list>
@@ -100,12 +103,12 @@ private:
 
 		SearchItem( void ) { category=CATEGORY_INVALID; pInfo=NULL; rank=0; bMetroLink=false; }
 
-		// 0 - no match, 1 - match name, 2 - match keywords
-		int MatchText( const wchar_t *search, bool bSearchSubWord ) const { return MatchTextInt(search,name,bSearchSubWord)?2:(MatchTextInt(search,keywords,bSearchSubWord)?1:0); }
+		// 0 - no match, 1 - match keywords, 2 - match name
+		int MatchText( const ExtremeSearch::Query &query, bool bSearchSubWord ) const { return MatchTextInt(query,name,bSearchSubWord)?2:(MatchTextInt(query,keywords,bSearchSubWord)?1:0); }
 		bool operator<( const SearchItem &item ) const { return rank>item.rank || (rank==item.rank && wcscmp(name,item.name)<0); }
 
 	private:
-		static bool MatchTextInt( const wchar_t *search, const CString &text, bool bSearchSubWord );
+		static bool MatchTextInt( const ExtremeSearch::Query &query, const CString &text, bool bSearchSubWord );
 	};
 
 	bool m_bInitialized;
@@ -113,9 +116,9 @@ private:
 	CString m_SearchText;
 	CString m_AutoCompletePath;
 
-	volatile int m_LastRequestId;
-	volatile int m_LastProgramsRequestId;
-	volatile int m_LastCompletedId;
+	std::atomic<int> m_LastRequestId;
+	std::atomic<int> m_LastProgramsRequestId;
+	std::atomic<int> m_LastCompletedId;
 
 	struct SearchRequest
 	{
@@ -215,6 +218,7 @@ private:
 	HANDLE m_SearchEvent;
 	HANDLE m_ExitEvent;
 	HANDLE m_SearchThreads[8];
+	int m_WorkerCount; // UXUI-Extreme: valid handles, including partial creation.
 	volatile long m_SearchThreadCount;
 	DWORD m_MainThreadId;
 
