@@ -14,35 +14,8 @@ if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'This evaluator package is 
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')
 $evidence = Join-Path $package "Evidence/$stamp"
 New-Item -ItemType Directory -Force -Path $evidence | Out-Null
-$escapedPackage = [Security.SecurityElement]::Escape($package)
-$escapedEvidence = [Security.SecurityElement]::Escape($evidence)
-$configuration = @"
-<Configuration>
-  <VGpu>Disable</VGpu>
-  <Networking>Disable</Networking>
-  <AudioInput>Disable</AudioInput>
-  <VideoInput>Disable</VideoInput>
-  <ClipboardRedirection>Disable</ClipboardRedirection>
-  <PrinterRedirection>Disable</PrinterRedirection>
-  <ProtectedClient>Enable</ProtectedClient>
-  <MemoryInMB>4096</MemoryInMB>
-  <MappedFolders>
-    <MappedFolder>
-      <HostFolder>$escapedPackage</HostFolder>
-      <SandboxFolder>C:\ExtremePackage</SandboxFolder>
-      <ReadOnly>true</ReadOnly>
-    </MappedFolder>
-    <MappedFolder>
-      <HostFolder>$escapedEvidence</HostFolder>
-      <SandboxFolder>C:\ExtremeEvidence</SandboxFolder>
-      <ReadOnly>false</ReadOnly>
-    </MappedFolder>
-  </MappedFolders>
-  <LogonCommand>
-    <Command>powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File C:\ExtremePackage\Start-InSandbox.ps1</Command>
-  </LogonCommand>
-</Configuration>
-"@
+. (Join-Path $package 'SandboxConfig.ps1')
+$configuration = New-ExtremeSandboxConfiguration -PackagePath $package -EvidencePath $evidence
 $wsb = Join-Path $evidence 'Open-Shell-Extreme.wsb'
 $configuration | Set-Content -LiteralPath $wsb -Encoding utf8
 Write-Host "Source: $($manifest.source.commit)"

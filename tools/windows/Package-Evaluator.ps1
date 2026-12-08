@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Path $skins | Out-Null
 $skinFiles = @(Get-ChildItem -Path (Join-Path $repo 'build/bin/Skins/*.skin*'))
 if (@($skinFiles | Where-Object Name -Like 'Extreme*.skin*').Count -lt 6) { throw 'The six Extreme skin resources are missing.' }
 $skinFiles | Copy-Item -Destination $skins
-foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1')) {
+foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'SandboxConfig.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $package
 }
 'Isolated evaluator only. Keep this file beside every supplied native executable and DLL. It is an accidental-launch guard, not cryptographic VM attestation.' | Set-Content -LiteralPath (Join-Path $package 'EVALUATOR-ONLY') -Encoding ascii

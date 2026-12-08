@@ -10,7 +10,7 @@ Prerequisites are Windows 11 x64 with Windows Sandbox already enabled, virtualiz
 
 Run **Evaluate.cmd**. The launcher verifies the package, writes a .wsb configuration and a new Evidence folder, then opens Windows Sandbox. It does not enable Windows features or install, register or launch a shell replacement on the host. Its PowerShell execution-policy setting applies to that launcher process; it does not change a persisted policy.
 
-The sandbox receives a read-only view of the package and one read-write Evidence folder for this task's screenshots and reports. Networking, clipboard redirection, printers, microphone, camera and virtual GPU access are disabled in the generated configuration. The sandbox copies only manifest-listed files to its own working directory before starting the native workbench.
+The sandbox receives a read-only view of the package and one read-write Evidence folder for this task's screenshots and reports. Its XML settings follow [Microsoft's Windows Sandbox configuration reference](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file). Networking, clipboard redirection, printers, microphone, camera and virtual GPU access are disabled in the generated configuration. The sandbox copies only manifest-listed files to its own working directory before starting the native workbench.
 
 Close Windows Sandbox when finished. Its menu settings, fixture files and shell processes are discarded. Captures and reports remain in the package's Evidence directory. Delete the extracted package and Evidence directory if they are no longer wanted; no host uninstall operation is needed.
 
