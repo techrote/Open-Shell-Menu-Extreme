@@ -45,6 +45,32 @@ g++ -std=c++17 -Wall -Wextra -Werror -O2 Tests/Menu/presets_contract.cpp -o /tmp
 /tmp/presets-contract
 ```
 
+## Native stale-Enter regression
+
+The cumulative disposable evaluator provides `--search-regression <absolute-report.json>`.
+It launches the actual source-matched Start menu with its native search edit and
+MSAA selection path. Six scenarios cover all three menu styles, replacing a
+selected program result with another program and replacing a selected path
+completion with a program. A delayed query is replaced and Enter is sent inside
+the configured 1000 ms debounce interval; exceeding that interval is an
+inconclusive failure, not a pass.
+
+Two fixed, harmless shortcuts write separate source-bound sentinel files inside
+a freshly owned temporary probe directory. The old result must not activate;
+the new result must activate. Targets live below a fixture subfolder, so the test
+cannot mistake a normal pinned item for a completed search result. Each child
+uses the evaluator's bounded process job and exact executable. The report records
+all six outcomes, elapsed input intervals and any failure reasons. Fixture files
+are isolated from the owner profile by the evaluator's mandatory disposable-session
+guard. Run this command only through the packaged evaluator in the documented
+Sandbox/hosted-CI environment.
+
+This is an automated Win32/MSAA interaction test. It does not substitute for
+physical keyboard input, slow third-party providers, search indexing or actual
+Explorer shell lifecycle qualification. A report must have the expected source
+commit, six passed scenarios and an empty failures array before it is counted as
+evidence.
+
 ## Native acceptance still required
 
 Use the exact evaluator in a disposable Windows environment. Record OS build,
