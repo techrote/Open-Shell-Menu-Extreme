@@ -435,6 +435,12 @@ private:
 
 int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrCmdLine, int nCmdShow )
 {
+#ifdef OPEN_SHELL_EXTREME_OFFLINE
+	// UXUI-Extreme: old popup/toast shortcuts cannot restart updater behavior.
+	// Manual help links in the menu/settings remain separate user actions.
+	return ERROR_NOT_SUPPORTED;
+#endif
+
 	INITCOMMONCONTROLSEX init={sizeof(init),ICC_STANDARD_CLASSES};
 	InitCommonControlsEx(&init);
 
