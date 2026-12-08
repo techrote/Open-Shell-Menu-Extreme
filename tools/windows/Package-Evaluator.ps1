@@ -42,7 +42,7 @@ foreach ($name in $extremeNames) {
     if (!(Test-Path -LiteralPath $file)) { throw "The generated skin was not compiled: $name" }
     Copy-Item -LiteralPath $file -Destination $skins
 }
-foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'SandboxConfig.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1')) {
+foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'SandboxConfig.ps1', 'Verify-Package.ps1', 'Capture-Evaluator.ps1', 'Test-ModuleGuard.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $package
 }
 'Isolated evaluator only. Keep this file beside every supplied native executable and DLL. It is an accidental-launch guard, not cryptographic VM attestation.' | Set-Content -LiteralPath (Join-Path $package 'EVALUATOR-ONLY') -Encoding ascii

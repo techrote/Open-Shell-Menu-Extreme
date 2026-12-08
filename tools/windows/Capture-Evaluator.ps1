@@ -39,6 +39,28 @@ function Invoke-Evaluator {
         $process.Dispose()
     }
 }
+function Invoke-ModuleGuard {
+    param([string]$ReportPath)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $script = Join-Path $package 'Test-ModuleGuard.ps1'
+    $psi.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '" -PackageRoot "' + $package + '" -OutputPath "' + $ReportPath + '" -ExpectedSource "' + $manifest.source.commit + '"'
+    $psi.WorkingDirectory = $package
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($psi)
+    try {
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Direct DLL guard test exceeded its 60-second deadline.' }
+        $outText = $outTask.GetAwaiter().GetResult()
+        $errText = $errTask.GetAwaiter().GetResult()
+        ($outText + [Environment]::NewLine + $errText) | Set-Content -LiteralPath (Join-Path $output 'dll-guard-child.log') -Encoding utf8
+        return $process.ExitCode
+    } finally { $process.Dispose() }
+}
 function Get-RegistrySnapshot {
     $rows = @()
     foreach ($key in @('HKCU\Software\OpenShell', 'HKCU\Software\IvoSoft')) {
@@ -72,6 +94,22 @@ try {
         if ($before -cne $after) { throw 'Host-refusal probe changed Open-Shell/Classic Shell settings.' }
         [ordered]@{schemaVersion=1;sourceCommit=$manifest.source.commit;exitCode=$guardExit;registryUnchanged=$true;evidence='runtime accidental-launch refusal; not VM attestation'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'guard-probe.json') -Encoding utf8
     }
+    $moduleReportPath = Join-Path $output 'dll-guard-probe.json'
+    $before = Get-RegistrySnapshot
+    try { $moduleGuardExit = Invoke-ModuleGuard -ReportPath $moduleReportPath }
+    finally {
+        $after = Get-RegistrySnapshot
+        if ($before -cne $after) { throw 'Direct DLL refusal changed Open-Shell/Classic Shell settings.' }
+    }
+    if ($moduleGuardExit -ne 0) { throw "Direct marked-DLL refusal failed (exit $moduleGuardExit); inspect dll-guard-child.log and dll-guard-probe.json." }
+    $moduleGuard = Get-Content -LiteralPath $moduleReportPath -Raw | ConvertFrom-Json
+    if ($moduleGuard.schemaVersion -ne 1 -or $moduleGuard.sourceCommit -cne $manifest.source.commit -or @($moduleGuard.results).Count -ne 2) { throw 'Direct DLL guard report is incomplete or source-mismatched.' }
+    foreach ($name in @('StartMenuDLL.dll', 'ClassicExplorer64.dll')) {
+        $result = @($moduleGuard.results | Where-Object { $_.module -ceq $name })
+        if ($result.Count -ne 1 -or $result[0].loaded -or !$result[0].rejected -or $result[0].win32Error -ne 1114) { throw "The actual marked DLL did not reject initialization: $name" }
+    }
+    $moduleGuard | Add-Member -NotePropertyName registryUnchanged -NotePropertyValue $true
+    $moduleGuard | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $moduleReportPath -Encoding utf8
     $probePath = Join-Path $output 'skin-probe.json'
     $probeExit = Invoke-Evaluator -Arguments ('--probe-skins "' + $probePath + '"')
     if ($probeExit -ne 0) { throw "Native skin loading failed (exit $probeExit)." }
@@ -133,6 +171,7 @@ try {
         environment=[ordered]@{os=$os.Caption;version=$os.Version;build=$os.BuildNumber;githubHosted=$ciHost;windowsSandbox=$sandboxHost}
         qualification='actual native UI captures and automated checks; physical shell/owner acceptance pending'
         negativeHostGuardChecked=($ciHost -and !$sandboxHost)
+        markedDllGuardChecked=$true
         nativeSkinProbePassed=$true
         nativeSearchRegressionPassed=$true
         nativeSearchScenarios=@($search.scenarios).Count
@@ -142,7 +181,7 @@ try {
     Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {

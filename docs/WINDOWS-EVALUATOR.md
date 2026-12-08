@@ -33,6 +33,7 @@ Opening a file or command through a menu inside Sandbox acts on the sandbox, not
 | Native MSBuild success | The specified C++/ATL sources and resource DLLs compile under the recorded VS/MSVC/SDK versions. | Compilation does not prove menu behavior or shell recovery. |
 | Native search/preset contracts | The extracted production algorithms and Windows NLS behavior pass their named fixtures. | They do not replace interactive keyboard, accessibility or real-catalogue checks. |
 | Package contract fixtures | Source mismatch, content mutation, traversal paths, duplicate paths, missing guard and updater inclusion are rejected. | Hash manifests detect drift; this personal package is unsigned. |
+| Direct module refusal | The actual marked menu and Explorer DLLs reject loading in an unauthorized PowerShell process with error 1114; both settings registry trees remain unchanged. | An accidental-launch check in disposable CI, not a tamper-proof security boundary. |
 | Native skin probe | The real skin loader accepts the generated resources and reports each result. | Resource loading alone does not prove visual composition. |
 | Native UI captures | The supplied windows rendered; the source, dimensions, DPI, hashes and environment are recorded. | Hosted CI runs Windows Server, not the owner's Windows 11 desktop. |
 | Physical shell protocol | Only an explicit completed record establishes installation, logon, exit, crash and uninstall behavior. | This remains pending until the snapshot-VM and owner gates pass. |
