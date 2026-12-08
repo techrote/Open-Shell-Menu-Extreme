@@ -114,6 +114,18 @@ try {
     $missing = @($requiredNames | Where-Object { !$seen.Contains($_) })
     if ($missing.Count) { throw ('Required native captures are missing: ' + ($missing -join ', ')) }
     if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
+    # Exercise a focused old result followed by immediate replacement + Enter in
+    # the actual menu. The native fixture must prove the old Alpha action never ran.
+    $searchPath = Join-Path $output 'search-regression.json'
+    $searchExit = Invoke-Evaluator -Arguments ('--search-regression "' + $searchPath + '"') -TimeoutMs 360000
+    if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
+    $search = Get-Content -LiteralPath $searchPath -Raw | ConvertFrom-Json
+    if ($search.schemaVersion -ne 1 -or $search.sourceCommit -cne $manifest.source.commit -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or source-mismatched.' }
+    foreach ($scenario in $search.scenarios) {
+        if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
+            throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
+        }
+    }
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
         schemaVersion=1
@@ -122,13 +134,15 @@ try {
         qualification='actual native UI captures and automated checks; physical shell/owner acceptance pending'
         negativeHostGuardChecked=($ciHost -and !$sandboxHost)
         nativeSkinProbePassed=$true
+        nativeSearchRegressionPassed=$true
+        nativeSearchScenarios=@($search.scenarios).Count
         images=$images
     } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $output 'capture-checks.json') -Encoding utf8
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'skin-probe.json', 'capture-report.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {
