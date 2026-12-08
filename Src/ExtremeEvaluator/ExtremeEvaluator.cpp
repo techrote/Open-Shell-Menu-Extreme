@@ -110,6 +110,7 @@ static void PrepareFixtures()
     fs::create_directories(g_Fixtures/L"Menu");
     fs::create_directories(g_Fixtures/L"Programs");
     fs::create_directories(g_Fixtures/L"Empty");
+    fs::create_directories(g_Fixtures/L"Programs"/L"Empty category");
     struct Fixture { const wchar_t *name,*group; int icon; };
     const Fixture fixtures[]={
         {L"Terminal",L"Tools",15},{L"Resource Monitor",L"Tools",21},{L"File Workshop",L"Tools",4},
@@ -159,13 +160,15 @@ static void Configure(int theme,int variation,int style,int dpi,int density=-1,i
     WriteDword(settings.key,L"AllProgramsMetro",0);
     WriteDword(settings.key,L"SearchPrograms",1);
     WriteDword(settings.key,L"SearchSubWord",1);
+    WriteDword(settings.key,L"EnableAccessibility",1);
     WriteDword(settings.key,L"MainMenuScrollSpeed",3);
     WriteText(settings.key,L"PinnedItemsPath",(g_Fixtures/L"Menu").wstring());
     WriteText(settings.key,L"FolderStartMenu",(g_Fixtures/L"Menu").wstring());
     WriteText(settings.key,L"FolderCommonStartMenu",(g_Fixtures/L"Empty").wstring());
     WriteText(settings.key,L"FolderPrograms",(g_Fixtures/L"Programs").wstring());
     WriteText(settings.key,L"FolderCommonPrograms",(g_Fixtures/L"Empty").wstring());
-    WriteText(settings.key,L"MenuCaption",L"EXTREME WORKSHOP");
+    const wchar_t *captions[]={L"EXTREME WORKSHOP",L"EXTREME FOUNDRY",L"EXTREME SLATE"};
+    WriteText(settings.key,L"MenuCaption",captions[theme]);
     const wchar_t *densityNames[]={L"DENSITY_COMPACT",L"DENSITY_COMFORTABLE",L"DENSITY_TOUCH"};
     const wchar_t *typeNames[]={L"TYPE_SMALL",L"TYPE_MEDIUM",L"TYPE_LARGE"};
     std::wstring options;
@@ -287,13 +290,28 @@ static HWND WaitWindow(const Child &child,const wchar_t *className,DWORD timeout
     return NULL;
 }
 
-static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &height,std::string &failure)
+static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &height,std::string &failure,const std::vector<HWND> *cascade=NULL)
 {
     auto fail=[&](const std::string &reason) { failure=reason; return false; };
     if (!IsWindow(window) || !IsWindowVisible(window))
         return fail("Native window was closed or hidden before capture.");
+    std::vector<HWND> windows=cascade?*cascade:std::vector<HWND>{window};
+    DWORD owner=0;GetWindowThreadProcessId(window,&owner);
+    auto bounds=[&](RECT &result)
+    {
+        bool first=true;
+        for(HWND part:windows)
+        {
+            DWORD process=0;GetWindowThreadProcessId(part,&process);
+            RECT current={};
+            if(process!=owner || !IsWindowVisible(part) || !GetWindowRect(part,&current)) return false;
+            if(first) { result=current;first=false; }
+            else UnionRect(&result,&result,&current);
+        }
+        return !first;
+    };
     RECT rect={};
-    if (!GetWindowRect(window,&rect)) return fail("GetWindowRect failed.");
+    if (!bounds(rect)) return fail("Cannot bound the visible process-owned native windows.");
     width=rect.right-rect.left; height=rect.bottom-rect.top;
     RECT desktop={GetSystemMetrics(SM_XVIRTUALSCREEN),GetSystemMetrics(SM_YVIRTUALSCREEN),0,0};
     desktop.right=desktop.left+GetSystemMetrics(SM_CXVIRTUALSCREEN);
@@ -313,13 +331,20 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
     // Reposition this exact process-owned window, without changing its size or DPI.
     int x=desktop.left+(desktop.right-desktop.left-width)/2;
     int y=desktop.top+(desktop.bottom-desktop.top-height)/2;
-    if (!SetWindowPos(window,HWND_TOPMOST,x,y,0,0,SWP_NOSIZE|SWP_SHOWWINDOW))
-        return fail("Cannot position native window for capture."+geometry());
+    int dx=x-rect.left,dy=y-rect.top;
+    for(HWND part:windows)
+    {
+        RECT current={};
+        if(!GetWindowRect(part,&current) || !SetWindowPos(part,NULL,current.left+dx,current.top+dy,0,0,
+            SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER|SWP_SHOWWINDOW))
+            return fail("Cannot position native window for capture."+geometry());
+    }
+    SetWindowPos(window,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
     SetForegroundWindow(window);
     UpdateWindow(window);
     DwmFlush();
     Sleep(150);
-    if (!IsWindowVisible(window) || !GetWindowRect(window,&rect))
+    if (!IsWindowVisible(window) || !bounds(rect))
         return fail("Native window disappeared while being positioned.");
     if (rect.left<desktop.left || rect.top<desktop.top || rect.right>desktop.right || rect.bottom>desktop.bottom)
         return fail("Native window remains clipped after positioning."+geometry());
@@ -396,12 +421,95 @@ static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
     return TRUE;
 }
 
+#include "ExtremeSearchRegression.h"
+#include "ExtremePresetRegression.h"
+
+struct MenuAction
+{
+    DWORD process;
+    const wchar_t *name;
+    bool done=false;
+};
+
+static BOOL CALLBACK ActivateMenuItem(HWND window,LPARAM parameter)
+{
+    auto &query=*reinterpret_cast<MenuAction*>(parameter);
+    DWORD process=0;GetWindowThreadProcessId(window,&process);
+    wchar_t name[80]={};GetClassNameW(window,name,_countof(name));
+    if(process!=query.process || !IsWindowVisible(window) || wcscmp(name,L"OpenShell.CMenuContainer")!=0) return TRUE;
+    IAccessible *accessible=NULL;
+    if(FAILED(AccessibleObjectFromWindow(window,OBJID_CLIENT,IID_IAccessible,reinterpret_cast<void**>(&accessible))) || !accessible) return TRUE;
+    long count=0;
+    if(SUCCEEDED(accessible->get_accChildCount(&count)) && count>0 && count<2048)
+        for(long index=1;index<=count;index++)
+        {
+            VARIANT child={};child.vt=VT_I4;child.lVal=index;
+            BSTR label=NULL;
+            bool match=SUCCEEDED(accessible->get_accName(child,&label)) && label && _wcsicmp(label,query.name)==0;
+            if(label) SysFreeString(label);
+            if(!match) continue;
+            accessible->accSelect(SELFLAG_TAKEFOCUS,child);
+            query.done=SUCCEEDED(accessible->accDoDefaultAction(child));
+            break;
+        }
+    accessible->Release();
+    return query.done?FALSE:TRUE;
+}
+
+static void OpenNativeItem(const Child &child,const wchar_t *name)
+{
+    ULONGLONG start=GetTickCount64();
+    while(GetTickCount64()-start<15000)
+    {
+        MenuAction action={child.pid,name};
+        EnumWindows(ActivateMenuItem,reinterpret_cast<LPARAM>(&action));
+        if(action.done) { Sleep(350);return; }
+        Require(WaitForSingleObject(child.process,50)!=WAIT_OBJECT_0,"Native menu exited during submenu navigation.");
+    }
+    throw std::runtime_error("Native accessible submenu item was not available: "+ExtremeEvidence::Utf8(name));
+}
+
+struct MenuWindows { DWORD process;std::vector<HWND> windows; };
+static BOOL CALLBACK CollectMenuWindows(HWND window,LPARAM parameter)
+{
+    auto &query=*reinterpret_cast<MenuWindows*>(parameter);
+    DWORD process=0;GetWindowThreadProcessId(window,&process);
+    wchar_t name[80]={};GetClassNameW(window,name,_countof(name));
+    if(process==query.process && IsWindowVisible(window) && wcscmp(name,L"OpenShell.CMenuContainer")==0)
+        query.windows.push_back(window);
+    return TRUE;
+}
+
+static BOOL CALLBACK DismissTooltip(HWND window,LPARAM parameter)
+{
+    DWORD process=0;GetWindowThreadProcessId(window,&process);
+    wchar_t name[80]={};GetClassNameW(window,name,_countof(name));
+    if(process==static_cast<DWORD>(parameter) && _wcsicmp(name,TOOLTIPS_CLASSW)==0)
+        SendMessageW(window,TTM_POP,0,0);
+    return TRUE;
+}
+
+struct ParkedPointer
+{
+    POINT original={};
+    bool restore=false;
+    ParkedPointer()
+    {
+        restore=GetCursorPos(&original)!=FALSE;
+        SetCursorPos(GetSystemMetrics(SM_XVIRTUALSCREEN)+GetSystemMetrics(SM_CXVIRTUALSCREEN)-1,
+            GetSystemMetrics(SM_YVIRTUALSCREEN)+GetSystemMetrics(SM_CYVIRTUALSCREEN)-1);
+    }
+    ~ParkedPointer() { if(restore) SetCursorPos(original.x,original.y); }
+};
+
 struct Scenario
 {
     std::wstring name;
     int theme=0,variation=0,style=2,dpi=96;
     std::wstring arguments=L"-nohook";
-    bool explorer=false,search=false;
+    bool evaluator=false,search=false;
+    int density=-1,type=-1;
+    const wchar_t *submenu=NULL;
 };
 
 static int CaptureMatrix(const fs::path &output)
@@ -409,15 +517,25 @@ static int CaptureMatrix(const fs::path &output)
     Require(output.is_absolute(),"Evidence path must be absolute.");
     fs::create_directories(output);
     PrepareFixtures();
+    ParkedPointer parkedPointer;
     std::vector<Scenario> scenarios;
     for (int theme=0;theme<3;theme++)
         for (int style=0;style<3;style++)
             scenarios.push_back({L"menu-"+std::to_wstring(theme+1)+L"-layout-"+std::to_wstring(style+1)+L"-96dpi",theme,0,style,96});
+    scenarios.push_back({L"foundry-win7-120dpi",1,0,2,120});
     scenarios.push_back({L"foundry-win7-144dpi",1,0,2,144});
+    scenarios.push_back({L"foundry-win7-168dpi",1,0,2,168});
     scenarios.push_back({L"foundry-win7-192dpi",1,0,2,192});
     scenarios.push_back({L"workshop-olive",0,1,1,96});
     scenarios.push_back({L"foundry-patina",1,1,2,96});
     scenarios.push_back({L"slate-dusk",2,2,2,96});
+    scenarios.push_back({L"workshop-oxblood",0,2,1,96});
+    scenarios.push_back({L"foundry-graphite",1,2,2,96});
+    scenarios.push_back({L"slate-stone",2,1,2,96});
+    scenarios.push_back({L"slate-large-type-roomy",2,0,2,96,L"-nohook",false,false,2,2});
+    scenarios.push_back({L"native-long-unicode-submenu",1,0,1,96,L"-nohook",false,false,-1,-1,L"Typography"});
+    scenarios.push_back({L"native-disabled-empty-submenu",1,0,1,96,L"-nohook",false,false,-1,-1,L"Empty category"});
+    scenarios.push_back({L"native-evaluator-workbench",0,0,2,96,L"",true});
     scenarios.push_back({L"native-menu-settings",0,0,2,96,L"-testsettings"});
     scenarios.push_back({L"native-skin-options",1,0,2,96,L"-testskin"});
     scenarios.push_back({L"native-workspace-presets",0,0,2,96,L"-testworkspace"});
@@ -432,12 +550,14 @@ static int CaptureMatrix(const fs::path &output)
         HWND window=NULL;
         int width=0,height=0;
         DWORD startup=0,gdi=0,users=0,windowDpi=96,exitCode=0;
+        MenuWindows cascade={0,{}};
         try
         {
-            Configure(scenario.theme,scenario.variation,scenario.style,scenario.dpi);
+            Configure(scenario.theme,scenario.variation,scenario.style,scenario.dpi,scenario.density,scenario.type);
             ULONGLONG begin=GetTickCount64();
-            child=Launch(g_Directory/(scenario.explorer?L"ExtremeEvaluator.exe":L"StartMenu.exe"),scenario.arguments);
-            window=WaitWindow(child,scenario.arguments==L"-nohook"?L"OpenShell.CMenuContainer":L"#32770");
+            child=Launch(g_Directory/(scenario.evaluator?L"ExtremeEvaluator.exe":L"StartMenu.exe"),scenario.arguments);
+            window=WaitWindow(child,scenario.arguments==L"-nohook"?L"OpenShell.CMenuContainer":
+                (scenario.arguments.empty()?L"OpenShellExtreme.Evaluator":L"#32770"));
             Require(window!=NULL,"Native window did not become visible before deadline.");
             startup=static_cast<DWORD>(GetTickCount64()-begin);
             Sleep(500);
@@ -449,11 +569,21 @@ static int CaptureMatrix(const fs::path &output)
                 Require(SendMessageW(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"Resource"))!=0,"Cannot set native search query.");
                 Sleep(1800);
             }
+            if (scenario.submenu)
+            {
+                OpenNativeItem(child,L"Programs");
+                OpenNativeItem(child,scenario.submenu);
+                cascade.process=child.pid;
+                EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&cascade));
+                Require(cascade.windows.size()>=3,"Native submenu cascade did not open completely.");
+                window=cascade.windows.front();
+            }
+            EnumWindows(DismissTooltip,child.pid);
             windowDpi=GetDpiForWindow(window);
             gdi=GetGuiResources(child.process,GR_GDIOBJECTS);
             users=GetGuiResources(child.process,GR_USEROBJECTS);
             std::string captureFailure;
-            if (!CaptureWindow(window,output/(scenario.name+L".png"),width,height,captureFailure))
+            if (!CaptureWindow(window,output/(scenario.name+L".png"),width,height,captureFailure,scenario.submenu?&cascade.windows:NULL))
                 throw std::runtime_error(captureFailure);
         }
         catch (const std::exception &exception) { error=exception.what(); }
@@ -467,8 +597,8 @@ static int CaptureMatrix(const fs::path &output)
             if (captured++) captures<<',';
             captures<<"{\"path\":"<<ExtremeEvidence::Quote((scenario.name+L".png").c_str())
                 <<",\"scenario\":"<<ExtremeEvidence::Quote(scenario.name.c_str())
-                <<",\"kind\":\"native-window\",\"method\":\"screen BitBlt of visible process-owned native window\","
-                <<"\"width\":"<<width<<",\"height\":"<<height<<",\"dpi\":"<<scenario.dpi<<",\"windowsDpi\":"<<windowDpi
+                <<",\"kind\":\"native-window\",\"method\":\"screen BitBlt of visible process-owned native window(s)\","
+                <<"\"windowCount\":"<<(scenario.submenu?cascade.windows.size():1)<<",\"width\":"<<width<<",\"height\":"<<height<<",\"dpi\":"<<scenario.dpi<<",\"windowsDpi\":"<<windowDpi
                 <<",\"theme\":"<<ExtremeEvidence::Quote(kThemes[scenario.theme])<<",\"style\":"<<scenario.style
                 <<",\"startupMilliseconds\":"<<startup<<",\"gdiObjects\":"<<gdi<<",\"userObjects\":"<<users<<"}";
         }
@@ -742,6 +872,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         if(args.empty()) code=RunWorkbench(show);
         else if(args.size()==2 && args[0]==L"--probe-skins") code=ProbeSkins(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
+        else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();
         else if(args.size()==2 && args[0]==L"--fixture")
             MessageBoxW(NULL,(L"Native shortcut activation succeeded.\n\n"+args[1]+L"\n\nThis is a harmless evaluator fixture.").c_str(),L"Open-Shell fixture",MB_OK);

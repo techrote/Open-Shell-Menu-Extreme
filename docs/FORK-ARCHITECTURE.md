@@ -1,0 +1,56 @@
+# Fork architecture and upstream boundaries
+
+This fork starts from Open-Shell source commit `729c3686d093da88ac70095aff18d09f4f1352cf`. The implementation keeps the existing C++/ATL shell, settings, localization, menu customization and skin renderer. New code lives in focused files; source integration hooks carry `UXUI-Extreme:` comments.
+
+## Component map
+
+| Responsibility | Added implementation | Existing boundary |
+|---|---|---|
+| Theme authoring | `Src/Skins/Extreme/catalog.json`, `tools/extreme_skins_core.mjs`, `tools/generate_extreme_skins.mjs` | Generates native bitmap, skin and resource-project inputs; `MenuSkin::LoadMenuSkin` remains the renderer/parser. |
+| Search query preparation | `ExtremeSearch.h` and small `SearchManager` / `MenuContainer` hooks | Reuses the upstream tokenizer and Windows NLS matcher, result ordering, scopes and providers. |
+| Workspace presets | `ExtremeMenuPresets.h`, `ExtremeMenuPresetsUI.h`, isolated resource IDs/templates | Stages existing settings through the normal lock, policy, dirty-state and OK/Cancel machinery. |
+| Disposable workbench | `Src/ExtremeEvaluator` | Separate native process drives the source-matched menu's no-hook and settings routes, and the existing Explorer settings export. |
+| Evaluation guard | `Src/Lib/ExtremeEvaluation.h` | Marker checks in menu/Explorer DLL entry points precede settings initialization; the workbench validates its disposable environment before work. |
+| Native evidence | `ExtremeEvidence.h`, `ExtremeSkinProbe.cpp`, workbench capture and interaction reports | Exercises actual compiled resources and process-owned windows, with source identity in every report. |
+| Build and package | `tools/windows`, GitHub workflow and AppVeyor recipe | Existing Setup configuration avoids COM registration; unsigned x64 binaries and native resource skins are packaged with receipts and hashes. |
+| Appearance interchange | `docs/contracts/appearance-v1.schema.json` and example | Documentation-only input contract for a future explicit adapter; no cross-repository modification or background synchronization. |
+
+The workbench is not linked into Explorer and is not a replacement Start menu implementation. Its screenshots come from the actual menu DLL and native settings panels.
+
+## Settings and migration
+
+Workspace presets own a bounded list of existing integer/boolean settings. A complete preflight checks required fields, policy locks and forced defaults before any staged write. Pins, custom menu entries, search scope/tracking, skin choices, hotkeys and autostart are not preset payloads. Pinned/recent mode values are explicitly retained across upstream style-default recalculation.
+
+The native settings session remains responsible for persistence. OK uses upstream registry/XML serialization. Cancel with discard restores the session's recorded values and flags. No second configuration database, import engine or automatic migration is introduced. New search delay uses the upstream 100 ms default and bounds effective values to 10–1000 ms.
+
+The evaluator seeds synthetic settings only inside its disposable Windows environment. Its marked StartMenu route skips legacy profile import. Real historical settings migration remains a snapshot-VM qualification requirement; source preservation does not substitute for that test.
+
+## Search lifecycle
+
+A search generation identifies the current query. Replacing it invalidates old indexed and autocomplete results while holding the existing data lock. Provider publication verifies the generation before exposing results. Enter submits the current edit text before activating a result when a debounce timer is pending.
+
+The fork prepares query tokens once instead of repeating query tokenization for every catalogue entry. It retains the mutable full-cache sort and upstream comparison so equal-ranked items preserve the original behavior. Timing claims require native measurements; operation-count assertions establish the reduced repeated work.
+
+Shutdown signals exit before joining workers and does not wait for handles that were never created. A third-party shell/provider call can still block inside Windows COM; forcibly freeing state under a live worker would be unsafe. The physical protocol covers slow providers and Explorer lifecycle behavior.
+
+## Evaluation boundary
+
+`EVALUATOR-ONLY` travels with the package. The native guard recognizes Windows Sandbox's account or the documented GitHub-hosted runner indicators, and limits marked DLL hosts to the workbench/menu process with a process-local handshake. The loader-lock path uses Kernel32 operations; account validation runs before the workbench loads native components.
+
+These checks prevent accidental host launches. Account names and environment variables are not VM attestation, and removing package controls is not a supported use. Windows Sandbox supplies the actual boundary: read-only package mapping, a dedicated writable Evidence directory, disabled networking and sharing, and disposal on close.
+
+Each workbench child starts suspended, enters an exact owned job with kill-on-close, then resumes. Cleanup first requests normal window closure and records forced termination as a failed lifecycle result. It never terminates processes by a global name.
+
+The capture runner accepts only visible windows owned by the launched child. It positions those windows on the disposable desktop without resizing the rendered content, captures pixels through GDI, and rejects clipped/blank/incomplete evidence. An Open-Shell DPI override tests layout; it does not simulate a physical monitor change.
+
+## Offline build policy
+
+`OPEN_SHELL_EXTREME_OFFLINE` removes automatic update work before settings reads, worker creation and network transport. The legacy updater entry point is inert, its setup feature is disabled/hidden, and the evaluator never includes the updater. Existing user-requested help links and shell paths retain their upstream meaning.
+
+The build uses Setup x64 for shell targets because upstream Release/Debug configurations can register COM outputs. No unattended installation, registration, signing, release publication or active-shell replacement occurs in the evaluator workflow.
+
+## Promotion and review
+
+The mission PR stays Draft / HOLD until the exact candidate is qualified. [WINDOWS-EVALUATOR.md](WINDOWS-EVALUATOR.md) explains reproducible source/toolchain inputs and package verification. [PHYSICAL-SHELL-QUALIFICATION.md](PHYSICAL-SHELL-QUALIFICATION.md) records the separate Windows 11 snapshot, login, exit, restart, migration, DPI, accessibility and recovery gates.
+
+A later feature should prefer a new focused file and a small explicit hook. Preserve the upstream renderer, settings database and shell lifecycle unless a separately demonstrated defect requires a targeted correction. Pairing with RetroBar requires exact source/artifact records for both modules and explicit token mappings; a shared palette alone does not establish runtime interoperability.

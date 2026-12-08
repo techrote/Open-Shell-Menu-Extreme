@@ -39,6 +39,28 @@ function Invoke-Evaluator {
         $process.Dispose()
     }
 }
+function Invoke-ModuleGuard {
+    param([string]$ReportPath)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $script = Join-Path $package 'Test-ModuleGuard.ps1'
+    $psi.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $script + '" -PackageRoot "' + $package + '" -OutputPath "' + $ReportPath + '" -ExpectedSource "' + $manifest.source.commit + '"'
+    $psi.WorkingDirectory = $package
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($psi)
+    try {
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Direct DLL guard test exceeded its 60-second deadline.' }
+        $outText = $outTask.GetAwaiter().GetResult()
+        $errText = $errTask.GetAwaiter().GetResult()
+        ($outText + [Environment]::NewLine + $errText) | Set-Content -LiteralPath (Join-Path $output 'dll-guard-child.log') -Encoding utf8
+        return $process.ExitCode
+    } finally { $process.Dispose() }
+}
 function Get-RegistrySnapshot {
     $rows = @()
     foreach ($key in @('HKCU\Software\OpenShell', 'HKCU\Software\IvoSoft')) {
@@ -72,17 +94,34 @@ try {
         if ($before -cne $after) { throw 'Host-refusal probe changed Open-Shell/Classic Shell settings.' }
         [ordered]@{schemaVersion=1;sourceCommit=$manifest.source.commit;exitCode=$guardExit;registryUnchanged=$true;evidence='runtime accidental-launch refusal; not VM attestation'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'guard-probe.json') -Encoding utf8
     }
+    $moduleReportPath = Join-Path $output 'dll-guard-probe.json'
+    $before = Get-RegistrySnapshot
+    try { $moduleGuardExit = Invoke-ModuleGuard -ReportPath $moduleReportPath }
+    finally {
+        $after = Get-RegistrySnapshot
+        if ($before -cne $after) { throw 'Direct DLL refusal changed Open-Shell/Classic Shell settings.' }
+    }
+    if ($moduleGuardExit -ne 0) { throw "Direct marked-DLL refusal failed (exit $moduleGuardExit); inspect dll-guard-child.log and dll-guard-probe.json." }
+    $moduleGuard = Get-Content -LiteralPath $moduleReportPath -Raw | ConvertFrom-Json
+    if ($moduleGuard.schemaVersion -ne 1 -or $moduleGuard.sourceCommit -cne $manifest.source.commit -or @($moduleGuard.results).Count -ne 3) { throw 'Direct DLL guard report is incomplete or source-mismatched.' }
+    foreach ($name in @('StartMenuDLL.dll', 'ClassicExplorer64.dll', 'StartMenuHelper64.dll')) {
+        $result = @($moduleGuard.results | Where-Object { $_.module -ceq $name })
+        if ($result.Count -ne 1 -or $result[0].loaded -or !$result[0].rejected -or $result[0].win32Error -ne 1114) { throw "The actual marked DLL did not reject initialization: $name" }
+    }
+    $moduleGuard | Add-Member -NotePropertyName registryUnchanged -NotePropertyValue $true
+    $moduleGuard | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $moduleReportPath -Encoding utf8
     $probePath = Join-Path $output 'skin-probe.json'
     $probeExit = Invoke-Evaluator -Arguments ('--probe-skins "' + $probePath + '"')
     if ($probeExit -ne 0) { throw "Native skin loading failed (exit $probeExit)." }
     $probe = Get-Content -LiteralPath $probePath -Raw | ConvertFrom-Json
     if ($probe.schemaVersion -ne 1 -or $probe.sourceCommit -cne $manifest.source.commit -or @($probe.failures).Count) { throw 'Native skin probe failed or describes a different source.' }
-    if (@($probe.results).Count -lt 6 -or @($probe.results | Where-Object { !$_.loaded }).Count) { throw 'The native loader did not load all six Extreme skin resources.' }
+    if ($probe.resultCount -ne 480 -or @($probe.results).Count -ne 480 -or @($probe.results | Where-Object { !$_.loaded -or !$_.contractPassed }).Count) { throw 'The native loader did not pass every required skin/resource contract.' }
+    if (!$probe.lifetime.contractPassed -or !$probe.lifetime.samplesValid -or $probe.lifetime.repeatedGrowth -or $probe.lifetime.measuredRounds -ne 3 -or $probe.lifetime.totalLoads -ne 1344 -or $probe.lifetime.loadFailures) { throw 'Native repeated skin load/reset lifetime did not pass.' }
     $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
     if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
     $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
     if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $manifest.source.commit) { throw 'Capture report source identity differs from the package.' }
-    if (@($report.failures).Count -or $report.expectedCaptures -lt 19 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
+    if (@($report.failures).Count -or $report.expectedCaptures -ne 28 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
     Add-Type -AssemblyName System.Drawing
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
@@ -111,9 +150,45 @@ try {
     $requiredNames = @()
     foreach ($family in 1..3) { foreach ($layout in 1..3) { $requiredNames += "menu-$family-layout-$layout-96dpi.png" } }
     $requiredNames += @('foundry-win7-144dpi.png', 'foundry-win7-192dpi.png', 'workshop-olive.png', 'foundry-patina.png', 'slate-dusk.png', 'native-menu-settings.png', 'native-skin-options.png', 'native-workspace-presets.png', 'native-explorer-settings.png', 'native-search-resource.png')
+    $requiredNames += @('foundry-win7-120dpi.png', 'foundry-win7-168dpi.png', 'workshop-oxblood.png', 'foundry-graphite.png', 'slate-stone.png', 'slate-large-type-roomy.png', 'native-long-unicode-submenu.png', 'native-disabled-empty-submenu.png', 'native-evaluator-workbench.png')
     $missing = @($requiredNames | Where-Object { !$seen.Contains($_) })
     if ($missing.Count) { throw ('Required native captures are missing: ' + ($missing -join ', ')) }
     if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
+    # Exercise a focused old result followed by immediate replacement + Enter in
+    # the actual menu. The native fixture must prove the old Alpha action never ran.
+    $searchPath = Join-Path $output 'search-regression.json'
+    $searchExit = Invoke-Evaluator -Arguments ('--search-regression "' + $searchPath + '"') -TimeoutMs 360000
+    if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
+    $search = Get-Content -LiteralPath $searchPath -Raw | ConvertFrom-Json
+    if ($search.schemaVersion -ne 1 -or $search.sourceCommit -cne $manifest.source.commit -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or source-mismatched.' }
+    foreach ($scenario in $search.scenarios) {
+        if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
+            throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
+        }
+    }
+    # Real settings controls must retain values through Stage, Cancel/No, OK and reopening.
+    $presetPath = Join-Path $output 'preset-regression.json'
+    $presetExit = Invoke-Evaluator -Arguments ('--preset-regression "' + $presetPath + '"') -TimeoutMs 600000
+    if ($presetExit -ne 0) { throw "Native preset settings regression failed (exit $presetExit)." }
+    $presets = Get-Content -LiteralPath $presetPath -Raw | ConvertFrom-Json
+    if ($presets.schemaVersion -ne 1 -or $presets.sourceCommit -cne $manifest.source.commit -or $presets.expectedScenarios -ne 9 -or @($presets.scenarios).Count -ne 9 -or @($presets.failures).Count -or !$presets.fixtureValuesRestored) { throw 'Native preset report is incomplete, source-mismatched or failed to restore fixture values.' }
+    $presetNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    foreach ($scenario in $presets.scenarios) {
+        if (!$presetNames.Add([string]$scenario.scenario) -or !$scenario.passed -or !$scenario.previewUnchanged) { throw 'Native preset preview changed state or repeated a scenario.' }
+        if ($scenario.mode -ceq 'policy') {
+            if (!$scenario.policyDisabledButton -or !$scenario.policyRejectedAtomically) { throw 'Native policy lock failed to reject the entire preset.' }
+        } elseif ($scenario.mode -ceq 'save' -or $scenario.mode -ceq 'cancel') {
+            if (!$scenario.nativeStageApplied -or !$scenario.stageNotPersisted -or !$scenario.retainedModesPreserved -or !$scenario.reopenedValuesMatch -or !$scenario.unrelatedValuesPreserved) { throw 'Native preset staging or preserved-field contract failed.' }
+            if ($scenario.mode -ceq 'cancel' -and !$scenario.cancelPromptObserved) { throw 'Native Cancel/No path was not observed.' }
+            if ($scenario.mode -ceq 'save' -and !$scenario.ownedValuesPersisted) { throw 'Native OK/save path did not persist the staged fields.' }
+        } else { throw 'Unknown native preset regression mode.' }
+    }
+    foreach ($index in 1..4) {
+        foreach ($mode in @('save','cancel')) {
+            if (!$presetNames.Contains("preset-$index-$mode-reopen")) { throw 'Native preset coverage is incomplete.' }
+        }
+    }
+    if (!$presetNames.Contains('policy-lock-rejects-all')) { throw 'Native preset policy case is missing.' }
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
         schemaVersion=1
@@ -121,14 +196,20 @@ try {
         environment=[ordered]@{os=$os.Caption;version=$os.Version;build=$os.BuildNumber;githubHosted=$ciHost;windowsSandbox=$sandboxHost}
         qualification='actual native UI captures and automated checks; physical shell/owner acceptance pending'
         negativeHostGuardChecked=($ciHost -and !$sandboxHost)
+        markedDllGuardChecked=$true
         nativeSkinProbePassed=$true
+        nativeSkinLifetimePassed=$true
+        nativePresetRegressionPassed=$true
+        nativePresetScenarios=@($presets.scenarios).Count
+        nativeSearchRegressionPassed=$true
+        nativeSearchScenarios=@($search.scenarios).Count
         images=$images
     } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $output 'capture-checks.json') -Encoding utf8
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'skin-probe.json', 'capture-report.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {

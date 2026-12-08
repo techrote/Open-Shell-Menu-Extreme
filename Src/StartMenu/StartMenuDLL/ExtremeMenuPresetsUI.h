@@ -65,7 +65,9 @@ public:
 		CString preserved[2];
 		bool enabled=true;
 		{
-			CSettingsLockRead lock;
+			// FindSetting is the upstream writable lookup and requires this lock
+			// even when the resulting settings are only inspected for preview.
+			CSettingsLockWrite lock;
 			ExtremePresetAdapter adapter;
 			for (int i=0;i<ExtremeMenuPresets::FIELD_COUNT;++i)
 			{

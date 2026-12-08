@@ -1,3 +1,43 @@
+# Open-Shell Menu Extreme
+
+A focused Open-Shell fork for configurable classic Windows menus and Explorer settings. The current **DESKTOP-INTERFACE-RENAISSANCE-001** candidate is an unsigned, experimental native evaluator. Its promotion status is **Draft / HOLD** until the documented Windows 11 shell and owner acceptance checks pass.
+
+## Evaluate the fork
+
+Use the source-matched **Open-Shell-Extreme-Evaluator-x64** artifact linked from [the mission pull request](https://github.com/techrote/Open-Shell-Menu-Extreme/pull/2). On Windows 11 x64 with Windows Sandbox already enabled, extract the package and run **Evaluate.cmd**. The native workbench runs in the disposable sandbox; closing the sandbox rolls back its settings and processes. The package contains no installer or updater.
+
+- [Evaluator, reproducible build and rollback](docs/WINDOWS-EVALUATOR.md)
+- [Required physical shell qualification](docs/PHYSICAL-SHELL-QUALIFICATION.md)
+- [Fork architecture and upstream boundaries](docs/FORK-ARCHITECTURE.md)
+- [Appearance controls and future RetroBar contract](docs/extreme-appearance.md)
+- [Menu workspaces and search behavior](Docs/Extreme/Menu-workspaces.md)
+
+## Native appearance families
+
+| Family | Character | Colourways | Authored default |
+|---|---|---|---|
+| Workshop | Warm classic surfaces, crisp borders and restrained gradients | Cobalt, Olive, Oxblood | Tahoma 9 pt, compact |
+| Foundry | Industrial dark surfaces, subtle brushed texture and metal accents | Copper, Patina, Graphite | Segoe UI 10 pt, compact |
+| Slate | Quiet modern composition with flat surfaces and generous spacing | Blue, Stone, Dusk | Segoe UI 10 pt, comfortable |
+
+Each family uses the upstream native skin engine and supports classic single-column, classic two-column and Windows 7 menu styles. Colour, typography, spacing, texture, gradients, borders and system-colour fallback remain independently configurable. Seven authored DPI sets cover 96–240 DPI.
+
+The opt-in **Workspace presets** tab previews Current and Proposed values before staging Classic Compact, Workshop Two-column, Programs Desk or Keyboard Launcher. Existing menu customization, pins, skin choices and search scope stay under the user's control. Search retains upstream matching and ranking while preparing each query once and invalidating stale results.
+
+The native Explorer settings editor is available inside the same isolated workbench. Explorer extension installation, toolbar injection and Windows 11 shell lifecycle behavior require the separate snapshot-VM protocol.
+
+## Evidence discipline
+
+Build receipts bind binaries, skins, scripts and documents to a full source commit and tree. CI retains native loader results, actual window captures and interaction reports, including failures. Compilation, automated native execution, physical shell qualification and owner acceptance are recorded separately. The workflow never publishes a release or modifies the owner's installed shell.
+
+The future RetroBar appearance interface is a versioned data contract. This repository does not write to or modify RetroBar Extreme.
+
+---
+
+## Upstream project and attribution
+
+The upstream project documentation follows. Its release/download links describe upstream Open-Shell; the fork candidate uses the evaluator route above.
+
 <a href="#"><img src=/Src/Setup/OpenShell.ico width="80" align="left"/></a>
 
 
