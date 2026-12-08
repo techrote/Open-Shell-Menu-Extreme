@@ -1,53 +1,40 @@
-# UXUI-Extreme: unsigned, non-publishing qualification only. No shell is installed.
-name: Extreme Windows qualification
+# UXUI-Extreme: temporary branch-only native regression witness; never integrate this trigger.
+name: Extreme native skin regression witness
 
 on:
-  pull_request:
-    branches: [master]
   push:
-    branches: [master]
-  workflow_dispatch:
+    branches: ['renaissance/desktop-interface-001-skin-regression']
 
 permissions:
   contents: read
 
 concurrency:
-  group: extreme-windows-${{ github.workflow }}-${{ github.ref }}
+  group: extreme-skin-regression-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   native:
-    name: Build and capture native evaluator
+    name: Build and witness native skin regressions
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
-      - name: Checkout exact proposed source
+      - name: Checkout exact witness source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Build without registering shell components
-        id: build
         shell: pwsh
         run: ./tools/windows/Build-Evaluator.ps1
-      - name: Capture actual native UI and verify isolation
-        id: captures
+      - name: Probe and capture actual native UI
         shell: pwsh
         run: |
           ./tools/windows/Capture-Evaluator.ps1 -PackageRoot ./artifacts/evaluator -OutputRoot ./artifacts/ui-captures -ExpectedSource ((git rev-parse HEAD).Trim())
-      - name: Upload source-matched Windows Sandbox evaluator
-        if: always() && steps.build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Open-Shell-Extreme-Evaluator-x64-${{ github.event.pull_request.head.sha || github.sha }}
-          path: artifacts/evaluator-zip/*
-          if-no-files-found: error
-          retention-days: 60
-      - name: Retain actual UI captures and adverse reports
+      - name: Retain native regression observations even on expected failure
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-UI-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          name: Native-skin-regression-${{ github.sha }}
           path: artifacts/ui-captures
           if-no-files-found: warn
           retention-days: 60
@@ -55,7 +42,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-build-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          name: Native-skin-regression-logs-${{ github.run_id }}
           path: artifacts/logs
           if-no-files-found: warn
           retention-days: 14
