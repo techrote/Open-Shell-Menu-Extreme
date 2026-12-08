@@ -40,7 +40,7 @@ try {
     # No arbitrary output directory is removed; stale compiled files cannot enter a clean package.
     if (Get-ChildItem -LiteralPath $checkpoint -Force) { throw 'artifacts/native-checkpoint already contains a build; move it before rebuilding.' }
     $vs | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $logs 'visual-studio.json') -Encoding utf8
-    $common = @('/nologo', '/verbosity:minimal', "/m:$BuildWorkers", '/p:Configuration=Setup', '/p:Platform=x64', "/p:WindowsTargetPlatformVersion=$SdkVersion", "/p:VCToolsVersion=$MsvcVersion", '/p:CS_VERSION=4.4.1000', "/p:CS_VERSION_ORIG=$version")
+    $common = @('/nologo', '/verbosity:minimal', "/m:$BuildWorkers", '/p:Configuration=Setup', '/p:Platform=x64', "/p:WindowsTargetPlatformVersion=$SdkVersion", "/p:VCToolsVersion=$MsvcVersion", "/p:ExtremeSourceCommit=$source", '/p:CS_VERSION=4.4.1000', "/p:CS_VERSION_ORIG=$version")
     & $msbuild 'Src/OpenShell.sln' '/t:Restore' '/p:RestorePackagesConfig=true' @common "/bl:$logs/restore.binlog"
     if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed ($LASTEXITCODE)." }
     # Setup configuration disables the upstream RegisterOutput=true post-link tasks.

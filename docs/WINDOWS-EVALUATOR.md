@@ -1,0 +1,84 @@
+# Open-Shell Extreme: isolated Windows evaluator
+
+The evaluator runs the fork's actual native Start menu, settings panels and skin loader in a disposable environment. It is an experimental review package. The owner's active Start menu, taskbar, Explorer registration and production settings are outside its scope.
+
+## Start the supplied package
+
+Use the **Open-Shell-Extreme-Evaluator-x64** artifact linked by the mission PR. Extract the inner ZIP to a local writable folder. Its full source commit, tree, build toolchain and file hashes are recorded in package-manifest.json and build-receipt.json.
+
+Prerequisites are Windows 11 x64 with Windows Sandbox already enabled, virtualization available, and enough free memory for a 4 GB sandbox. The evaluator uses the static C++ runtime. The launcher uses Windows PowerShell, which ships with Windows. It does not require a separately installed .NET Desktop Runtime.
+
+Run **Evaluate.cmd**. The launcher verifies the package, writes a .wsb configuration and a new Evidence folder, then opens Windows Sandbox. It does not enable Windows features or install, register or launch a shell replacement on the host. Its PowerShell execution-policy setting applies to that launcher process; it does not change a persisted policy.
+
+The sandbox receives a read-only view of the package and one read-write Evidence folder for this task's screenshots and reports. Networking, clipboard redirection, printers, microphone, camera and virtual GPU access are disabled in the generated configuration. The sandbox copies only manifest-listed files to its own working directory before starting the native workbench.
+
+Close Windows Sandbox when finished. Its menu settings, fixture files and shell processes are discarded. Captures and reports remain in the package's Evidence directory. Delete the extracted package and Evidence directory if they are no longer wanted; no host uninstall operation is needed.
+
+If Windows Sandbox is unavailable, the launcher stops with an explanation. It never enables the Windows feature or substitutes the daily desktop. A general VM is useful for the later physical-shell protocol, but the automatic-launch guard recognizes only the supplied Sandbox route and an ephemeral GitHub-hosted runner. No general "allow unsafe host" switch is supplied.
+
+## What the evaluator exercises
+
+The native workbench drives the existing Open-Shell binaries. Theme choices are compiled .skin and .skin7 resource DLLs consumed by the upstream skin engine. Native search/menu behavior and native settings controls are exercised by the same DLL that the fork builds for shell use.
+
+The workbench does not install a Start button or replace the Windows shell. Its menu uses the upstream no-hook route inside the disposable environment. That route can still write settings and affect process/session behavior, so it is not advertised as a safe host-side portable Start menu.
+
+The evaluator package contains a file named **EVALUATOR-ONLY** beside its executables and DLLs. Keep the package intact. The native guard refuses ordinary-host startup before settings initialization when this marker is present. This guard prevents accidental launches; environment variables and account names are not cryptographic VM attestation. Windows Sandbox provides the actual isolation boundary.
+
+Opening a file or command through a menu inside Sandbox acts on the sandbox, not on the host's installed applications. The seeded program catalogue is a deterministic fixture for layout, navigation and search review; it is not a scan of the owner's applications.
+
+## Evidence and what it proves
+
+| Evidence | Meaning | Remaining limitation |
+|---|---|---|
+| Native MSBuild success | The specified C++/ATL sources and resource DLLs compile under the recorded VS/MSVC/SDK versions. | Compilation does not prove menu behavior or shell recovery. |
+| Native search/preset contracts | The extracted production algorithms and Windows NLS behavior pass their named fixtures. | They do not replace interactive keyboard, accessibility or real-catalogue checks. |
+| Package contract fixtures | Source mismatch, content mutation, traversal paths, duplicate paths, missing guard and updater inclusion are rejected. | Hash manifests detect drift; this personal package is unsigned. |
+| Native skin probe | The real skin loader accepts the generated resources and reports each result. | Resource loading alone does not prove visual composition. |
+| Native UI captures | The supplied windows rendered; the source, dimensions, DPI, hashes and environment are recorded. | Hosted CI runs Windows Server, not the owner's Windows 11 desktop. |
+| Physical shell protocol | Only an explicit completed record establishes installation, logon, exit, crash and uninstall behavior. | This remains pending until the snapshot-VM and owner gates pass. |
+
+Capture-Evaluator.ps1 rejects a failed native exit, a mismatched source receipt, an incomplete matrix, missing images and plainly blank renderings. It checks PNG/BMP dimensions and hashes instead of treating a screenshot filename as proof. A final visual review still has to judge alignment, readability, color and clipping.
+
+CI captures are actual GDI-rendered application windows, not browser mockups. A menu's forced/requested DPI in a capture is a layout test. It is not evidence of a real monitor DPI change, cross-monitor motion or hotplug behavior. Record those separately using PHYSICAL-SHELL-QUALIFICATION.md.
+
+## Reproduce the build
+
+This section is for the engineer maintaining the fork. The owner receives the already built artifact and is not asked to compile it.
+
+Use a clean checkout of the exact source commit from the manifest on a disposable Windows build machine. Install Visual Studio 2022 Desktop C++ and ATL, the Windows 11 SDK 10.0.22621.0, Git and Node.js. NuGet restore retrieves the existing pinned nlohmann.json 3.11.2 package. No external fonts or image downloads are required to generate the Extreme skins.
+
+The CI workflow is .github/workflows/build.yml. Its actions are pinned to complete commit hashes, its token has read-only repository contents access, and it has no signing, release or deployment job. The retained AppVeyor configuration also has deployment disabled. Source builds do not use a moving release tag for their identity.
+
+From the checkout, an engineer runs:
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+./tools/windows/Build-Evaluator.ps1 -SdkVersion '10.0.22621.0'
+./tools/windows/Capture-Evaluator.ps1 -PackageRoot './artifacts/evaluator' -OutputRoot './artifacts/ui-captures' -ExpectedSource ((git rev-parse HEAD).Trim())
+~~~
+
+The second command requires the disposable CI or Sandbox environment; it refuses the ordinary build desktop. A local engineer can compile without executing shell windows, then use the produced Sandbox package.
+
+Build-Native.ps1 uses the upstream Setup configuration because ordinary upstream Release/Debug targets can register Explorer and StartMenuHelper COM DLLs after linking. Dependencies are built through the solution to retain upstream configuration mappings. The evaluator itself is a separate Release x64 Win32 executable with no shell-registration step.
+
+The build records the actual Visual Studio, MSVC, MSBuild, SDK and hosted runner image versions. To reproduce an existing build, use the MSVC version in the receipt with the -MsvcVersion parameter. The hosted image label can receive servicing updates. The recipe and source are reproducible, but byte-for-byte reproducibility across serviced toolchains, PDB paths and timestamps is not claimed.
+
+Generated files under Src/Skins/Extreme/generated come from the committed theme catalogue and deterministic generator. The build compiles them as architecture-neutral resource DLLs. The final package manifest hashes the actual compiled output, including every supplied skin, script, translation file and document.
+
+## Offline fork policy
+
+The common native build defines OPEN_SHELL_EXTREME_OFFLINE. CheckForNewVersion returns before reading old update settings, creating a worker, writing update timestamps or contacting upstream. The updater HTTP transport is compiled out, and a legacy Update.exe entry point returns without starting its UI. An old saved Update=1 value cannot re-enable these paths.
+
+The evaluator omits Update.exe and all installers. The installer source also disables and hides the updater feature, but that source change is not a completed MSI upgrade/uninstall test. Existing installed copies on another machine are not changed by building or running this evaluator.
+
+Build qualification inspects the actual native PE imports for updater HTTP entry points and requires the produced native binaries to be unsigned. This is an updater transport check. It does not claim that every Windows shell API is incapable of accessing a user-requested network folder. The generated Sandbox configuration disables networking for evaluation.
+
+Explicit upstream help/documentation links remain available as user actions. These are separate from automatic update polling. The fork does not alter Windows Update.
+
+## Settings, recovery and rollback
+
+The evaluator writes settings only inside the disposable environment. It does not import or export the host's production registry. Layout presets apply through the native settings contract and leave locked/policy-controlled settings protected; an existing production installation is not a migration fixture by accident.
+
+Close the evaluator and the sandbox to roll back an evaluation. Do not copy the package binaries into an installed Open-Shell directory, remove the marker or run installer batch files on the daily machine.
+
+A future installation or migration test requires a disposable Windows 11 VM, a saved snapshot, an exact source-matched installer, backups of that VM's existing settings and a completed recovery record. The linked UX-020 prerequisite remains open until those results exist. The source/evaluator work in this mission does not constitute owner-tested production acceptance.
