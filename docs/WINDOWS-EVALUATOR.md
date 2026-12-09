@@ -26,6 +26,20 @@ The evaluator package contains a file named **EVALUATOR-ONLY** beside its execut
 
 Opening a file or command through a menu inside Sandbox acts on the sandbox, not on the host's installed applications. The seeded program catalogue is a deterministic fixture for layout, navigation and search review; it is not a scan of the owner's applications.
 
+## Use the native workbench
+
+| Goal | Native controls and result |
+|---|---|
+| Compare an authored composition | Choose Theme family, Colourway and Menu layout, then use Apply selection and open menu. Changing family selects its authored spacing and point size; either remains editable. |
+| Customize the menu further | Open All menu settings. The existing skin, menu-item, navigation, search and behavior controls remain available. |
+| Try a workspace | In native settings, select Workspace presets, inspect Current/Proposed, then Stage preset. OK saves; Cancel followed by No in the save prompt discards the staged changes. The supplied MENU-WORKSPACES.md explains the four compositions. |
+| Review a saved customization | Use Reopen current menu. It uses the current saved settings without reapplying the workbench's family/layout selection. |
+| Inspect Explorer options | Open Explorer settings. These are the existing native controls; the evaluator does not attach the extension to the host's Explorer. |
+| Retain visual evidence | Use Capture comparison set and leave the disposable desktop visible. On completion, the report records whether prior settings values were restored. Captures use the actual native windows and retain failures. |
+| Inspect compiled theme resources | Use Validate compiled skins. The evidence report identifies the exact source and native loader outcomes. |
+
+Closing Sandbox is the rollback for the entire evaluation. Settings restoration reported by a completed fixture is an additional convenience within that session; it is not a promise to recover interrupted or forcibly terminated tests. A failed or incomplete report remains a failed evaluation.
+
 ## Evidence and what it proves
 
 | Evidence | Meaning | Remaining limitation |

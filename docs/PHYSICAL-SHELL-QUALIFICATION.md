@@ -74,15 +74,31 @@ Native captures at forced DPI are useful layout evidence. The following require 
 
 | Case | Required observation |
 |---|---|
-| Windows 100%, 125%, 150%, 200% scaling | No cropped text, invisible focus rectangle, displaced hit target or incorrect icon size. |
+| Windows 100%, 125%, 150%, 175%, 200%, 225%, 250% scaling | No cropped text, invisible focus rectangle, displaced hit target or incorrect icon size. Mark each actual scale PASS, FAIL or NOT RUN; the authored-resource matrix does not supply these monitor observations. |
 | Mixed-DPI monitors | Move settings and open menus on each monitor; record the correct opening location and size. |
 | DPI change while open | Change the relevant monitor scale in the VM and reopen/resize as appropriate; record supported behavior. |
 | Taskbar edges and multiple monitors | Menu anchoring stays on the intended taskbar/monitor with correct work-area bounds. |
 | High contrast | Selection and labels remain distinguishable; native high-contrast behavior is not overridden unreadably. |
-| Keyboard-only | Every new control is reachable, correctly labelled and usable without the mouse. |
-| Assistive technology | Check the native control names, roles and focus announcements for the new tab and preset controls. |
+| Keyboard-only settings/workbench | Every new control is reachable, correctly labelled and usable without the mouse; inspect the preset diff, stage, cancel and return focus. Record actual Tab/Shift+Tab and activation behavior. |
+| Screen-reader menu/cascade transitions | Record Windows, Narrator and/or NVDA version and EnableAccessibility state. Follow root → Programs → nested folder → back. Check names, menu-item roles, expanded/collapsed state and focus announcements as separate popups open and close. Retain speech/log observations, not only screenshots. |
+| Search focus and keyboard mode | Windows 7 search intentionally keeps edit focus and does not Tab through results. Check Up/Down and Page keys, Ctrl+F, replacing text, Enter, first Escape clearing text and later Escape closing. Confirm announcements identify the selected result while typing remains in the edit. Repeat applicable navigation in both classic layouts. |
+| Empty folder semantics | Open the actual empty cascade. Its placeholder must announce unavailable and expose no default action; retained focus/context/drop behavior must not execute a program. Test keyboard context-menu invocation where enabled. |
+| Names and accelerators | Test long labels, literal '&', escaped '&&', CJK/RTL and supplementary-plane glyphs with the actual font. Record rendered versus announced names separately. Existing supplementary-character accelerators are unsupported; a Unicode screenshot does not qualify them. |
+| Keyboard context and focus return | Exercise Shift+F10/Applications and Escape on a fixture item, submenu and search result where enabled. The correct item owns the context menu and focus returns visibly after dismissal. |
+| Font and contrast transitions | Record requested and resolved font, Windows text scale, Windows contrast theme and skin SYSTEM_COLORS choice. Test explicit system-colour fallback, selected text and unavailable text. Changing the OS contrast theme is not proof of automatic skin switching. |
+| Windows accessibility text size | Exercise text size independently of display DPI. Record which menu and native settings elements respond, and check readability/clipping; do not infer automatic text-size support from a menu DPI override. |
 | Long/translated labels | No truncation hiding meaning; right-to-left behavior assessed where upstream supports it. |
 | Long catalogue and slow resources | Search remains responsive; cancellation and process exit remain bounded; do not promise a fixed latency without measuring. |
+
+### Source limits to keep with the observation record
+
+The native menu exposes its custom [IAccessible implementation](../Src/StartMenu/StartMenuDLL/Accessibility.cpp), not a newly added UI Automation provider. Children are MSAA child IDs, not child IAccessible objects; child NAVDIR_LEFT/NAVDIR_RIGHT return S_FALSE. Cascades are separate native popup windows. An inspector or screen reader must follow the actual popup/focus events rather than assume one recursive accessible object tree. Source review and a successful automation lookup do not establish a Narrator or NVDA PASS.
+
+get_accSelection returns an empty value, and get_accFocus reports the hot menu item only when that menu HWND itself owns focus. In Windows 7 search, [MenuContainer.cpp](../Src/StartMenu/StartMenuDLL/MenuContainer.cpp) deliberately leaves focus in the search edit and ignores Tab in search mode while forwarding result-navigation keys. The physical test must observe the spoken selection as well as visible highlighting. The empty-folder placeholder remains focusable for existing context/drop behavior; its unavailable state and absence of a default action must not be mistaken for an ordinary executable item.
+
+The existing accessible-name implementation uses a 256-wchar_t buffer and removes every '&'. Very long names and literal ampersands therefore need separate rendered-name and announced-name observations. OnChar explicitly rejects high-surrogate input for menu accelerators. This inherited supplementary-character accelerator limitation is not resolved by rendering a supplementary glyph, and it must remain documented when such shortcuts matter to the owner.
+
+The skin's system-colour fallback is an explicit option. Its authored defaults and numerical palette checks do not establish automatic Windows contrast-theme following, screen-reader usability, touch-target qualification or identical GDI/WPF font metrics. Preserve any adverse result and keep the corresponding case FAIL or NOT RUN until it is observed on the tested build.
 
 For the owner's first physical review, use their actual Windows build and display setup. Historical hardware/DPI records are context, not a current measurement.
 
@@ -90,7 +106,7 @@ For the owner's first physical review, use their actual Windows build and displa
 
 This mission documents an appearance data contract. It does not modify RetroBar Extreme or establish paired runtime compatibility.
 
-Before claiming interoperability, validate a contract document against the supplied schema, map each supported token explicitly, retain unsupported fields without inventing behavior, and test the exact two module builds in the VM. Record menu invocation, placement, Windows-key behavior, taskbar recovery and theme/color/DPI coherence. A common palette alone is not full settings compatibility.
+Before claiming interoperability, validate a contract document against the supplied schema and reject unknown schema fields outside its bounded extensions object. Map each supported token explicitly. A known semantic value that the selected base theme cannot represent belongs in the mapping report as an unsupported effect; retaining it as metadata does not mean it applied. Reject the application unless an explicitly reviewed partial mapping is accepted. Test the exact two module builds in the VM and record menu invocation, placement, Windows-key behavior, taskbar recovery and theme/color/DPI coherence. Check the [appearance proposal's native option, font and RetroBar capability boundaries](extreme-appearance.md), including static-colour precedence and shared classic-theme resources. A common palette alone is not full settings compatibility.
 
 ## Owner test card
 

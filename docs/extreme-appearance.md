@@ -120,6 +120,10 @@ Microsoft documents an unqualified WPF [Control.FontSize](https://learn.microsof
 
 For a new Win32 font adapter using MM_TEXT, Microsoft's [CreateFontW reference](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createfontw) gives the reference character-height conversion **-MulDiv(menuSizePt, dpi, 72)**. Negative height requests the character height rather than the complete cell height. This is a unit contract, not a claim that the existing Open-Shell loader calls that formula: [MenuSkin::LoadSkinFont](../Src/StartMenu/StartMenuDLL/SkinManager.cpp) retains upstream scaling followed by integer truncation. With this collection's negative point-size declarations, 10 pt at 120 DPI currently requests -16 logical pixels, while the rounded reference formula yields -17. The mission preserves that behavior. Actual font substitution, metrics, text scaling and rasterization require native preview; matching nominal points does not guarantee identical glyph bounds in GDI and WPF.
 
+Schema validity is separate from an adapter's ability to apply a font. The schema bounds a family label at 64 Unicode characters, but the same CreateFontW reference limits a face name to 32 characters including its terminator. A future consumer targeting this native path must validate a nonempty installed face of at most 31 UTF-16 code units and report the resolved face; it must reject an unrepresentable request or obtain an explicit choice of a supported installed alias. It must not silently truncate a schema-valid label. The schema is not a promise that every accepted family label is available or representable on every consumer.
+
+At the inspected RetroBar revision, FontOverrideSize and ClockFontSize are separate settings measured at 100% scale. [TaskbarTextStyler.cs](https://github.com/techrote/RetroBar-Extreme/blob/938b4eed9b3622ab1436a36f6268e5fd77552185/RetroBar/Utilities/TaskbarTextStyler.cs) applies its taskbar scale, pixel-text mode, rounding and clock overrides afterward. The point-to-DIP conversion is therefore only the nominal input; a future adapter must preserve or explicitly review those independent settings and preview the resulting text. [BundledFonts.cs](https://github.com/techrote/RetroBar-Extreme/blob/938b4eed9b3622ab1436a36f6268e5fd77552185/RetroBar/Utilities/BundledFonts.cs) can resolve names to fonts embedded in RetroBar. Such a name is not evidence of an installed GDI face and cannot be exported as an available Open-Shell font without checking it.
+
 The v1 document describes a static appearance. It does not encode the live **Use Windows system colours** preference. A future exporter must identify any explicitly chosen resolved snapshot, or reject that unsupported intent; it must not silently replace system-colour following with fixed values. The density token **touch** maps to the native **Roomy** choice; it does not claim a qualified physical touch-target size.
 
 ### Native option mapping for a future adapter
@@ -141,11 +145,36 @@ The existing SkinOptions serialization is newline-separated **NAME=value**. Opti
 
 The colour keys require the BBGGRR conversion above. Family texture choices remain bounded by the schema; this mapping grants no external image or font-loading capability.
 
+A future Open-Shell adapter must resolve family and colourway through this fixed catalog, not derive a filename from arbitrary input:
+
+| Contract family | Native skin value, without extension | Contract colourway to native Variation label |
+|---|---|---|
+| workshop | Extreme Workshop | cobalt → Cobalt; olive → Olive; oxblood → Oxblood |
+| foundry | Extreme Foundry | copper → Copper; patina → Patina; graphite → Graphite |
+| slate | Extreme Slate | blue → Blue; stone → Stone; dusk → Dusk |
+
+The document contains no layout field. The consumer must show the target layout scope separately and preserve MenuStyle unless the user separately changes it. The current [SettingsUI.cpp](../Src/StartMenu/StartMenuDLL/SettingsUI.cpp) settings are:
+
+| Explicit target | Skin value | Variation label | Native option string |
+|---|---|---|---|
+| Classic, one column | SkinC1 | SkinVariationC1 | SkinOptionsC1 |
+| Classic, two columns | SkinC2 | SkinVariationC2 | SkinOptionsC2 |
+| Windows 7 style | SkinW7 | SkinVariationW7 | SkinOptionsW7 |
+| Separate All Programs menu | SkinA | SkinVariationA | SkinOptionsA |
+
+The loader selects .skin7 for Windows 7 style and .skin for the other three targets. A proposal for one target must not rewrite the other targets implicitly. The legacy Skin1/Skin2 keys are migration inputs, not the current application targets.
+
+All eight colors fields are required in v1. They are the explicit base colours to apply, even when they differ from the named colourway; family/colourway select the authored resource composition and inherited details. The consumer must not discard those colour values merely because a colourway name exists. They are not sampled final pixels after texture, gradients or text rasterization.
+
+For a static v1 import, include **SYSTEM_COLORS=0** in the proposed native option state and its visible change list. Otherwise an existing SYSTEM_COLORS=1 disables the colour, texture and gradient options in [ComputeOptionStates](../Src/StartMenu/StartMenuDLL/SkinManager.cpp), so the imported values could have no visible effect. If replacing live system-colour following with the static document is not accepted, reject that application rather than report success. Preserve unrelated options, including LARGE_ICONS, and the existing search, program and layout settings; v1 does not represent them. These remain requirements for a future adapter, with no new settings writer in this mission.
+
 ### Proposed consumer transaction
 
 A future consumer should validate a size-bounded document against its bundled schema, resolve supported values and installed fonts, then show a preview and a property-by-property proposed change list. Preview and cancellation must leave active settings unchanged. Applying requires a separate explicit user action and a saved copy of the affected settings. A partial write or validation failure must restore that saved state and retain the prior working appearance. These are requirements for a future adapter, not implemented cross-module behavior in this fork.
 
 The provided example was independently checked with a Draft 2020-12 validator. Negative cases cover unknown version, incompatible family/colourway/texture, an invalid colour representation, font paths, unsupported font size, executable-command fields, nested extensions and excessive extension keys. Runtime input limits and rollback behavior still belong to the future consumer.
+
+Unknown fields outside the schema's bounded extensions object are validation errors. A known semantic field that the selected consumer or base theme cannot represent is a capability mismatch: retain its value in the proposed mapping report, show the unsupported effect, and reject the application unless an explicitly reviewed partial mapping is accepted. Retaining metadata does not mean the appearance was applied.
 
 The following mapping is an investigated proposal, not a shipped cross-module feature:
 
@@ -158,6 +187,8 @@ The following mapping is an investigated proposal, not a shipped cross-module fe
 | typography | Installed GDI family, point size | Separate WPF application font settings; not a Style.json palette entry |
 | density / border weight | Native padding and frame assets | Explicitly reviewed taskbar layout and border factors; no one-to-one pixel conversion |
 | texture intent | One authored bounded menu pattern | Future adapter-selected texture; no transfer of an arbitrary external image path |
+
+The inspected RetroBar **Classic** map shares ButtonFace for the bar, tray and Start-button background, and it has no independent tray.background or buttonActive.foreground target. Watercolor and Modern expose more separate targets, and the actual theme can still omit a resource key. Consequently, the table does not promise independent secondary-panel or selected-text colours on every RetroBar theme. A future adapter must report these conflicts in its preview rather than invent a missing brush or silently claim full equivalence. The three Open-Shell family IDs do not select a RetroBar base theme.
 
 Read-only RetroBar reference inspected at [938b4eed9b3622ab1436a36f6268e5fd77552185](https://github.com/techrote/RetroBar-Extreme/tree/938b4eed9b3622ab1436a36f6268e5fd77552185): [StyleMap.cs](https://github.com/techrote/RetroBar-Extreme/blob/938b4eed9b3622ab1436a36f6268e5fd77552185/RetroBar/Utilities/StyleMap.cs), [StyleDocument.cs](https://github.com/techrote/RetroBar-Extreme/blob/938b4eed9b3622ab1436a36f6268e5fd77552185/RetroBar/Utilities/StyleDocument.cs), and [StyleDocument.Borders.cs](https://github.com/techrote/RetroBar-Extreme/blob/938b4eed9b3622ab1436a36f6268e5fd77552185/RetroBar/Utilities/StyleDocument.Borders.cs). The current RetroBar style layer stores per-part brushes, 12 colour palette slots, 20 texture palette slots and border factors; its layout/font settings are separate. Its actual native/WPF dimensions and the chosen base theme must remain authoritative. No RetroBar source was modified.
 

@@ -629,9 +629,7 @@ static int CaptureMatrix(const fs::path &output)
             Sleep(500);
             if (scenario.search)
             {
-                HWND edit=NULL;
-                EnumChildWindows(window,FindSearchEdit,reinterpret_cast<LPARAM>(&edit));
-                Require(edit!=NULL,"Native search edit not found.");
+                HWND edit=ExtremeSearchRegression::WaitForSearchEdit(child,window);
                 Require(SendMessageW(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"Resource"))!=0,"Cannot set native search query.");
                 Sleep(1800);
             }

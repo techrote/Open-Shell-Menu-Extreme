@@ -51,6 +51,7 @@ New-Item -ItemType Directory -Path $documentation | Out-Null
 foreach ($name in @('WINDOWS-EVALUATOR.md', 'PHYSICAL-SHELL-QUALIFICATION.md', 'FORK-ARCHITECTURE.md', 'extreme-appearance.md')) {
     Copy-Item -LiteralPath (Join-Path $repo "docs/$name") -Destination $documentation
 }
+Copy-Item -LiteralPath (Join-Path $repo 'Docs/Extreme/Menu-workspaces.md') -Destination (Join-Path $documentation 'MENU-WORKSPACES.md')
 $contracts = Join-Path $documentation 'contracts'
 New-Item -ItemType Directory -Path $contracts | Out-Null
 Copy-Item -LiteralPath (Join-Path $repo 'docs/contracts/appearance-v1.schema.json'), (Join-Path $repo 'docs/contracts/appearance-v1.example.json') -Destination $contracts
@@ -59,7 +60,7 @@ Copy-Item -LiteralPath (Join-Path $repo 'Src/Skins/Extreme/catalog.json'), (Join
 # appearance contracts retain their relative links and are included beside the guide.
 foreach ($document in Get-ChildItem -LiteralPath $documentation -Filter '*.md') {
     $text = Get-Content -LiteralPath $document.FullName -Raw
-    $text = [Text.RegularExpressions.Regex]::Replace($text, '\]\(\.\./([^)#]+)(#[^)]*)?\)', [Text.RegularExpressions.MatchEvaluator]{
+    $text = [Text.RegularExpressions.Regex]::Replace($text, '\]\((?:\.\./)+([^)#]+)(#[^)]*)?\)', [Text.RegularExpressions.MatchEvaluator]{
         param($match)
         return '](' + 'https://github.com/techrote/Open-Shell-Menu-Extreme/blob/' + $ExpectedSource + '/' + $match.Groups[1].Value + $match.Groups[2].Value + ')'
     })
@@ -75,6 +76,7 @@ The host launcher does not enable Windows features, install Open-Shell or change
 Keep EVALUATOR-ONLY in place. Do not copy these shell binaries over an installed Open-Shell.
 The editable native menu and settings live in the disposable sandbox.
 Closing Sandbox discards its shell/settings changes. Captures remain under Evidence.
+Read Documentation/MENU-WORKSPACES.md for workspace staging and search controls.
 Read Documentation/WINDOWS-EVALUATOR.md before physical shell testing.
 Owner acceptance, installation, logon, crash, uninstall and mixed-monitor DPI remain pending.
 "@
