@@ -18,6 +18,13 @@ try {
     $MsvcVersion = $receipt.toolchain.msvc
     $msbuild = Join-Path $vs.installationPath 'MSBuild/Current/Bin/MSBuild.exe'
     $logs = Join-Path $repo 'artifacts/logs'
+    $nodeVersion = (& node --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+') { throw 'Cannot record the actual skin-generator Node.js version.' }
+    $gitVersion = (& git --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or !$gitVersion) { throw 'Cannot record the actual Git version.' }
+    $receipt.toolchain | Add-Member -NotePropertyName node -NotePropertyValue $nodeVersion -Force
+    $receipt.toolchain | Add-Member -NotePropertyName git -NotePropertyValue $gitVersion -Force
+    $receipt | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $checkpoint 'build-receipt.json') -Encoding utf8
     & node --test 'tests/extreme_skins.test.mjs'
     if ($LASTEXITCODE -ne 0) { throw 'Extreme skin generator contracts failed.' }
     & node 'tools/generate_extreme_skins.mjs' --output-root 'Src/Skins/Extreme/generated'

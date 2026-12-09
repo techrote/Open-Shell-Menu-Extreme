@@ -108,11 +108,12 @@ function Stop-EvaluatorProcesses {
     }
 }
 $qualification = [ordered]@{
-    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false}
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false}
     failures = New-Object 'System.Collections.Generic.List[object]'
     images = @()
     searchScenarios = 0
     presetScenarios = 0
+    explorerScenarios = 0
 }
 function Invoke-QualificationGate {
     param([string]$Name, [scriptblock]$Body)
@@ -252,6 +253,34 @@ try {
         }
         if (!$presetNames.Contains('policy-lock-rejects-all')) { throw 'Native preset policy case is missing.' }
     }
+    Invoke-QualificationGate -Name 'explorer' -Body {
+        $explorerPath = Join-Path $output 'explorer-regression.json'
+        $explorerExit = Invoke-Evaluator -Arguments ('--explorer-regression "' + $explorerPath + '"') -TimeoutMs 420000
+        $explorer = Get-Content -LiteralPath $explorerPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $explorer -Name 'explorer-regression.json'
+        $qualification.explorerScenarios = @($explorer.scenarios).Count
+        if ($explorerExit -ne 0) { throw "Native Explorer backup/recovery regression failed (exit $explorerExit)." }
+        if ($explorer.schemaVersion -ne 1 -or $explorer.expectedScenarios -ne 6 -or @($explorer.scenarios).Count -ne 6 -or @($explorer.failures).Count -or !$explorer.fixtureValuesRestored) { throw 'Native Explorer recovery report is incomplete or failed to restore fixture settings.' }
+        $explorerNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($scenario in $explorer.scenarios) {
+            if (!$explorerNames.Add([string]$scenario.name) -or !$scenario.passed -or !$scenario.nativeDialogObserved -or $scenario.processExitCode -ne 0) { throw 'Native Explorer initialization or child recovery failed.' }
+            $child = $scenario.child
+            Assert-ReportSource -Report $child -Name ('Explorer child ' + $scenario.name)
+            if ($child.schemaVersion -ne 1 -or $child.case -cne $scenario.name -or !$child.passed -or !$child.nativeModalInitialized -or $child.assertions -lt 7 -or !$child.portableExportScope -or !$child.sharedRegistryPreserved -or !$child.unrelatedMenuPreserved -or !$child.policyRegistryPreserved) { throw 'Native Explorer XML scope or preserved-value contract failed.' }
+            switch -CaseSensitive ($scenario.name) {
+                'backup-equivalence' { if (!$child.equivalent) { throw 'Native Explorer backup did not restore exported values.' } }
+                'wrong-component' { if (!$child.rejected -or !$child.equivalent) { throw 'Wrong-component Explorer import did not reject without state changes.' } }
+                'malformed-xml' { if (!$child.rejected -or !$child.equivalent) { throw 'Malformed Explorer XML did not reject without state changes.' } }
+                'omitted-defaults' { if (!$child.defaultsRestored) { throw 'Native Explorer omitted fields did not return to defaults.' } }
+                'shared-policy' { if (!$child.policyChecked) { throw 'Native Explorer import did not preserve a policy-locked user value.' } }
+                'legacy-version-radio' { if (!$child.legacyEncodingVerified) { throw 'Native Explorer historical-version/radio encoding changed meaning.' } }
+                default { throw 'Unknown Explorer recovery scenario.' }
+            }
+        }
+        foreach ($name in @('backup-equivalence','wrong-component','malformed-xml','omitted-defaults','shared-policy','legacy-version-radio')) {
+            if (!$explorerNames.Contains($name)) { throw 'Native Explorer recovery coverage is incomplete.' }
+        }
+    }
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -266,6 +295,8 @@ try {
         nativeSkinCacheTransitionsPassed=$qualification.gates.skins
         nativeInvalidMaskRecoveryPassed=$qualification.gates.skins
         nativeCaptureMatrixPassed=$qualification.gates.captures
+        nativeExplorerRecoveryPassed=$qualification.gates.explorer
+        nativeExplorerScenarios=$qualification.explorerScenarios
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios
         nativeSearchRegressionPassed=$qualification.gates.search
@@ -278,7 +309,7 @@ try {
     Write-Host "Validated $($qualification.images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {
