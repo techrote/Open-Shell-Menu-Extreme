@@ -212,6 +212,36 @@ static void KeyboardEscape(const Child &child)
     Require(SendInput(2,input,sizeof(INPUT))==2,"Native context-menu Escape input was not delivered.");
 }
 
+static void KeepOpenCommand(const Child &child,HWND window)
+{
+    RequireForeground(child);
+    Require(HasKeyboardFocus(child,window),"Keep-open command requires actual root-menu keyboard focus.");
+    Require((GetAsyncKeyState(VK_SHIFT)&0x8000)==0 && (GetAsyncKeyState(VK_CONTROL)&0x8000)==0
+        && (GetAsyncKeyState(VK_MENU)&0x8000)==0,"Keep-open diagnostic refuses an already held modifier.");
+    struct ReleaseOwnedKeys
+    {
+        bool released=false;
+        ~ReleaseOwnedKeys()
+        {
+            if(released)return;
+            INPUT release[2]={};
+            release[0].type=release[1].type=INPUT_KEYBOARD;
+            release[0].ki.wVk=VK_RETURN;release[1].ki.wVk=VK_SHIFT;
+            release[0].ki.dwFlags=release[1].ki.dwFlags=KEYEVENTF_KEYUP;
+            SendInput(2,release,sizeof(INPUT));
+        }
+    } keys;
+    INPUT input[4]={};
+    for(auto &value:input)value.type=INPUT_KEYBOARD;
+    input[0].ki.wVk=VK_SHIFT;
+    input[1].ki.wVk=input[2].ki.wVk=VK_RETURN;
+    input[3].ki.wVk=VK_SHIFT;
+    input[2].ki.dwFlags=input[3].ki.dwFlags=KEYEVENTF_KEYUP;
+    const UINT delivered=SendInput(4,input,sizeof(INPUT));
+    keys.released=delivered==4;
+    Require(keys.released,"Native Shift+Enter sequence was not delivered completely.");
+}
+
 static void Capture(const Child &child,HWND window,const fs::path &output,const std::wstring &scenario,
     const wchar_t *state,std::ostringstream &captures,int &count,const std::vector<HWND> *cascade=NULL)
 {
@@ -312,7 +342,7 @@ static int RunSplitRegression(const fs::path &reportPath)
         Pair normal,label,arrow;
         RECT comparisonRect={};
         bool normalObserved=false,labelFocused=false,arrowFocused=false,cascadeOpened=false,cascadeClosed=false;
-        bool contextOpened=false,contextDismissed=false,defaultAction=false,childClosed=false;
+        bool contextOpened=false,contextDismissed=false,keepOpenCommand=false,menuRetained=false,childClosed=false;
         bool navigationClean=false,unrelatedAlpha=false;
         fs::path directory=run.path/scenario.name,sentinel=directory/L"beta.json",otherSentinel=directory/L"alpha.json";
         std::wstring adversePath;
@@ -406,16 +436,20 @@ static int RunSplitRegression(const fs::path &reportPath)
             Require(navigationClean,"Context-menu cancellation executed a fixture command.");
 
             WaitItem(child,window,kSplit,true);
-            PostKey(child,window,VK_RETURN);
+            // Existing Shift+Enter behavior keeps the menu alive while its custom
+            // command worker runs. This is deliberately not a plain-Enter pass.
+            KeepOpenCommand(child,window);
             started=GetTickCount64();
             while(GetTickCount64()-started<10000)
             {
                 if(fs::exists(otherSentinel))break;
                 if(ExtremeSearchRegression::ReadSmall(sentinel)==ExtremeSearchRegression::Observation(ExtremeSearchRegression::kBeta))
-                    { defaultAction=true;break; }
+                    { keepOpenCommand=true;break; }
                 Sleep(25);
             }
-            Require(defaultAction,"Enter did not activate the exact source-bound harmless sentinel.");
+            Require(keepOpenCommand,"Shift+Enter did not activate the exclusive source-bound Beta sentinel.");
+            RequireOwned(child,window);
+            menuRetained=true;
         }
         catch(const std::exception &exception) { error=exception.what(); }
         if(child.process)
@@ -447,7 +481,7 @@ static int RunSplitRegression(const fs::path &reportPath)
         unrelatedAlpha=fs::exists(otherSentinel);
         if(unrelatedAlpha)
         {
-            defaultAction=false;
+            keepOpenCommand=false;
             if(error.empty())error="An unrelated Alpha fixture was activated instead of only the split label.";
         }
         if(caseCount++)scenarios<<',';
@@ -456,7 +490,8 @@ static int RunSplitRegression(const fs::path &reportPath)
             <<",\"normalObserved\":"<<(normalObserved?"true":"false")<<",\"labelFocused\":"<<(labelFocused?"true":"false")
             <<",\"arrowFocused\":"<<(arrowFocused?"true":"false")<<",\"cascadeOpened\":"<<(cascadeOpened?"true":"false")
             <<",\"cascadeClosed\":"<<(cascadeClosed?"true":"false")<<",\"contextOpened\":"<<(contextOpened?"true":"false")
-            <<",\"contextDismissed\":"<<(contextDismissed?"true":"false")<<",\"defaultActionObserved\":"<<(defaultAction?"true":"false")
+            <<",\"contextDismissed\":"<<(contextDismissed?"true":"false")<<",\"keepOpenCommandObserved\":"<<(keepOpenCommand?"true":"false")
+            <<",\"menuRetainedForCommand\":"<<(menuRetained?"true":"false")
             <<",\"nativeChildClosed\":"<<(childClosed?"true":"false")
             <<",\"noSentinelsDuringNavigation\":"<<(navigationClean?"true":"false")
             <<",\"unrelatedAlphaActivated\":"<<(unrelatedAlpha?"true":"false")
@@ -485,7 +520,8 @@ static int RunSplitRegression(const fs::path &reportPath)
     report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
         <<",\"qualification\":\"native no-hook menu, MSAA, Win32 navigation and screen pixels; not physical keyboard or shell qualification\""
         <<",\"contextInput\":\"WM_CONTEXTMENU(-1,-1); foreground-PID-verified SendInput Escape; no context verb selected\""
-        <<",\"fixtureAction\":\"exclusive source-bound Beta split-label sentinel; other executable fixtures Alpha; immediate exit; no dialog or shutdown action\""
+        <<",\"fixtureAction\":\"upstream Shift+Enter keeps no-hook host alive; exclusive source-bound Beta split-label sentinel; other executables Alpha; immediate exit\""
+        <<",\"plainEnterQualified\":false"
         <<",\"keyboardFocusMethod\":\"GetGUIThreadInfo hwndFocus equals the exact root menu; foreground PID also matches\""
         <<",\"expectedScenarios\":4,\"expectedCaptures\":16,\"fixtureValuesRestored\":"<<(restored?"true":"false")
         <<",\"fixtureFilesRemoved\":"<<(removed?"true":"false")<<",\"pointerRestored\":"<<(pointerRestored?"true":"false")
