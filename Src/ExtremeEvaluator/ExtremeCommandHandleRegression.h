@@ -84,7 +84,7 @@ static int RunCommandHandleRegression(const fs::path &reportPath)
     const fs::path sentinel=run.path/L"beta.json",other=run.path/L"alpha.json";
     try
     {
-        Scenario scenario={L"command-handles-foundry-win7",1,2,true,false};
+        ExtremeSplitRegression::Scenario scenario={L"command-handles-foundry-win7",1,2,true,false};
         ConfigureFixture(scenario,run.path,sentinel);
         // Exclude the separate upstream fader thread from this command-owner check.
         // This is a fixture setting only, restored with the other exact values.
