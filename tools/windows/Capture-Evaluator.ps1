@@ -213,7 +213,7 @@ try {
         Assert-ReportSource -Report $search -Name 'search-regression.json'
         $qualification.searchScenarios = @($search.scenarios).Count
         if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
-        if ($search.schemaVersion -ne 1 -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or failed.' }
+        if ($search.schemaVersion -ne 1 -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count -or !$search.fixtureValuesRestored) { throw 'Native search regression report is incomplete, failed or did not restore fixture settings.' }
         foreach ($scenario in $search.scenarios) {
             if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
                 throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
