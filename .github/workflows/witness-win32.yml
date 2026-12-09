@@ -1,0 +1,95 @@
+# Compile-only architecture witness. Not part of the evaluator delivery workflow.
+name: Extreme Win32 compile witness
+on:
+  push:
+    branches: [renaissance/desktop-interface-001-win32-af283]
+permissions:
+  contents: read
+concurrency:
+  group: extreme-win32-af283
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the exact cumulative product source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: af28374e0e7f92b2243cf72fe5434563c671b4ba
+          persist-credentials: false
+      - name: Compile Win32 Setup targets without running or registering them
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # No API credential is needed by this compile-only job or its MSBuild children.
+          if ((Test-Path Env:GH_TOKEN) -or (Test-Path Env:GITHUB_TOKEN)) { throw 'Unexpected API credential in the compile environment.' }
+          $expected = 'af28374e0e7f92b2243cf72fe5434563c671b4ba'
+          $expectedTree = '0873fb53a22859181968ba758308ee6e13446143'
+          $source = (git rev-parse HEAD).Trim()
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($source -cne $expected -or $tree -cne $expectedTree -or (git status --porcelain --untracked-files=no)) { throw 'The exact clean compile source was not checked out.' }
+          $evidence = Join-Path $PWD 'artifacts/win32-compile-evidence'
+          New-Item -ItemType Directory -Path $evidence | Out-Null
+          $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+          $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $instances = @(& $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.ATL -format json | ConvertFrom-Json)
+          if ($instances.Count -ne 1) { throw 'VS2022 native C++/ATL is unavailable.' }
+          $vs = $instances[0]
+          $version = (Get-Content -LiteralPath (Join-Path $vs.installationPath 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt') -Raw).Trim()
+          if ($version -notmatch '^14\.\d+\.\d+$') { throw 'Invalid MSVC tool version.' }
+          $msbuild = Join-Path $vs.installationPath 'MSBuild/Current/Bin/MSBuild.exe'
+          $compiler = Join-Path $vs.installationPath "VC/Tools/MSVC/$version/bin/Hostx64/x86/cl.exe"
+          $dumpbin = Join-Path $vs.installationPath "VC/Tools/MSVC/$version/bin/Hostx64/x86/dumpbin.exe"
+          $sdk = '10.0.22621.0'
+          $sdkHeader = Join-Path $programFilesX86 "Windows Kits/10/Include/$sdk/um/Windows.h"
+          if (!(Test-Path -LiteralPath $compiler) -or !(Test-Path -LiteralPath $dumpbin) -or !(Test-Path -LiteralPath $sdkHeader)) { throw 'The specified x86 compiler/SDK is unavailable.' }
+          $vs | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidence 'visual-studio.json') -Encoding utf8
+          # The solution maps the shell DLLs to Setup|Win32 and Lib to Release|Win32.
+          # Their RegisterOutput=true item definitions are excluded from Setup.
+          $arguments = @('/nologo','/verbosity:minimal','/m:2','/p:Configuration=Setup','/p:Platform=Win32','/p:PlatformToolset=v143','/p:PreferredToolArchitecture=x64',"/p:VCToolsVersion=$version","/p:WindowsTargetPlatformVersion=$sdk","/p:ExtremeSourceCommit=$source",'/p:CS_VERSION=4.4.1000',"/p:CS_VERSION_ORIG=4.4.1000-extreme-$($source.Substring(0,12))")
+          & $msbuild 'Src/OpenShell.sln' '/t:Restore' '/p:RestorePackagesConfig=true' @arguments "/bl:$evidence/restore.binlog"
+          if ($LASTEXITCODE -ne 0) { throw "Win32 dependency restore failed ($LASTEXITCODE)." }
+          & $msbuild 'Src/OpenShell.sln' '/t:StartMenu;ClassicExplorer' @arguments "/bl:$evidence/native-win32.binlog" '/fl' "/flp:logfile=$evidence/native-win32.log;verbosity=normal"
+          if ($LASTEXITCODE -ne 0) { throw "Win32 native compile failed ($LASTEXITCODE)." }
+          $files = @()
+          foreach ($name in @('StartMenu.exe','StartMenuDLL.dll','StartMenuHelper32.dll','ClassicExplorer32.dll')) {
+            $path = Join-Path $PWD "build/bin/Setup/$name"
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing Win32 output $name." }
+            $bytes = [IO.File]::ReadAllBytes($path)
+            if ($bytes.Length -lt 256 -or $bytes[0] -ne 77 -or $bytes[1] -ne 90) { throw "Invalid PE image $name." }
+            $pe = [BitConverter]::ToInt32($bytes,60)
+            if ($pe -lt 64 -or $pe + 26 -ge $bytes.Length -or [BitConverter]::ToUInt32($bytes,$pe) -ne 17744) { throw "Invalid PE header $name." }
+            $machine = [BitConverter]::ToUInt16($bytes,$pe + 4)
+            $magic = [BitConverter]::ToUInt16($bytes,$pe + 24)
+            if ($machine -ne 332 -or $magic -ne 267) { throw "Output is not x86 PE32: $name." }
+            $imports = & $dumpbin /nologo /imports $path
+            if ($LASTEXITCODE -ne 0) { throw "Static import inspection failed for $name." }
+            $imports | Set-Content -LiteralPath (Join-Path $evidence "$name.imports.txt") -Encoding utf8
+            if ($imports -match '\b(InternetOpen[AW]?|InternetConnect[AW]?|HttpSendRequest[AW]?|HttpOpenRequest[AW]?|WinHttpSendRequest)\b') { throw "Updater transport import in $name." }
+            if ((Get-AuthenticodeSignature -LiteralPath $path).Status -ne 'NotSigned') { throw "Unexpected signature state in $name." }
+            $files += [ordered]@{path="build/bin/Setup/$name";bytes=$bytes.Length;sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();machine=$machine;optionalHeaderMagic=$magic}
+          }
+          if (git status --porcelain --untracked-files=no) { throw 'The compile changed tracked source files.' }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $receipt = [ordered]@{
+            schemaVersion=1
+            qualification='Win32 compile and static PE/import inspection only; no x86 product execution or physical shell qualification'
+            source=[ordered]@{repository='techrote/Open-Shell-Menu-Extreme';commit=$source;tree=$tree;cleanTrackedTree=$true}
+            workflow=[ordered]@{commit=$env:GITHUB_SHA;runId=$env:GITHUB_RUN_ID;runAttempt=$env:GITHUB_RUN_ATTEMPT}
+            toolchain=[ordered]@{visualStudio=$vs.installationVersion;platformToolset='v143';msvc=$version;compilerFileVersion=(Get-Item -LiteralPath $compiler).VersionInfo.FileVersion;windowsSdk=$sdk;msbuild=(Get-Item -LiteralPath $msbuild).VersionInfo.FileVersion;git=((& git --version) -join '');runnerImage=$env:ImageVersion;os=$os.Caption;osVersion=$os.Version}
+            build=[ordered]@{configuration='Setup';platform='Win32';targets=@('StartMenu','ClassicExplorer');createdUtc=[DateTime]::UtcNow.ToString('o')}
+            safety=[ordered]@{nativeBinaryExecuted=$false;shellRegistered=$false;installerBuilt=$false;updaterTransportImports=$false;binaryArtifactPublished=$false}
+            files=$files
+          }
+          $receipt | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $evidence 'win32-build-receipt.json') -Encoding utf8
+          Write-Host ('EXTREME_WIN32_REPORT_JSON:' + ($receipt | ConvertTo-Json -Depth 12 -Compress))
+      - name: Retain compile receipt and logs only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Win32-compile-evidence-af283
+          path: artifacts/win32-compile-evidence
+          if-no-files-found: error
+          retention-days: 60
