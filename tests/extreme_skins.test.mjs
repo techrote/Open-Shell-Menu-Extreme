@@ -11,6 +11,11 @@ function dimensions(data) {
   assert.equal(v.getUint32(14, true), 40);
   return {width:v.getInt32(18,true), height:v.getInt32(22,true), bpp:v.getUint16(28,true)};
 }
+function pixelAt(data, x, y) {
+  const {width,height,bpp}=dimensions(data), stride=bpp/8, pitch=(width*stride+3)&~3;
+  const offset=54+(height-1-y)*pitch+x*stride;
+  return [data[offset+2],data[offset+1],data[offset],...(bpp===32?[data[offset+3]]:[])];
+}
 function resources(family) {
   return new Map([...files[family.directory + "/Extreme" + family.directory + ".rc"].matchAll(/^(\d+) BITMAP "([^"]+)"/gm)].map(m => [
     m[1], files[family.directory + "/" + m[2].replaceAll("\\\\","/")]
@@ -137,13 +142,64 @@ test("fractional DPI resource dimensions match native integer slices for every m
       }
       for (const prefix of ["Main","Main2","Submenu","List","Programs"]) {
         if(s[prefix+"_selection_mask"]!=="0") checkImage(map,s,prefix+"_selection");
-        checkImage(map,s,prefix+"_split_selection");
+        checkImage(map,s,prefix+"_split_selection",3);
       }
       assert.ok(!Object.values(s).some(x=>/@[A-Z_]+@/.test(x)),"unexpanded macro");
       checked++;
     }
   }
   assert.equal(checked,756);
+});
+test("split masks cover every native state and honour flat and system-colour modes", () => {
+  let checked=0;
+  for(const f of catalog.families) {
+    const map=resources(f);
+    for(const style of ["classic1","classic2","win7","allprograms"]) for(const dpi of DPIS) {
+      for(const mode of ["flat","gradient","system"]) {
+        const options={GRADIENTS:mode==="flat"?"0":"1",...(mode==="system"?{SYSTEM_COLORS:"1",TEXTURE:"1"}:{})};
+        const {settings:s}=resolve(f,0,style,dpi,options);
+        for(const [prefix,shutdown] of [
+          ...["Main","Main2","Submenu","List","Programs"].map(x=>[x+"_split_selection",false]),
+          ...["Shutdown","Shutdown_search","Shutdown_jump"].map(x=>[x+"_selection",true])
+        ]) {
+          checkImage(map,s,prefix,3);
+          const data=map.get(s[prefix+"_mask"]), d=dimensions(data), cell=sum(s[prefix+"_slices_Y"]);
+          assert.equal(d.bpp,32,prefix+" alpha channel");
+          assert.equal(d.width,2*cell,prefix+" two independently rendered halves");
+          for(let state=0;state<3;state++) {
+            const transparent=state===0 && !shutdown;
+            for(let y=0;y<cell;y++) for(let x=0;x<d.width;x++) {
+              const p=pixelAt(data,x,state*cell+y);
+              assert.equal(p[3],transparent?0:255,prefix+" state "+state+" alpha");
+              if(transparent) assert.deepEqual(p,[0,0,0,0]);
+              if(mode!=="gradient") assert.deepEqual(p,pixelAt(data,x,state*cell),prefix+" flat state "+state);
+            }
+            if(mode==="gradient" && !transparent) {
+              for(const x of [Math.floor(cell/2),cell+Math.floor(cell/2)])
+                assert.notDeepEqual(pixelAt(data,x,state*cell),pixelAt(data,x,(state+1)*cell-1),prefix+" gradient state "+state);
+            }
+          }
+        }
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked,252);
+});
+test("authored split foregrounds retain contrast across normal, hot and pressed fills", () => {
+  for(const f of catalog.families) for(const p of f.colorways) for(const dpi of DPIS) {
+    const base=rgb(p.accent), border=rgb(p.border);
+    for(const kind of ["split_flat","split_gradient","shutdown_flat","shutdown_gradient"]) {
+      const data=files[f.directory+"/assets/"+kind+"-"+dpi+".bmp"], d=dimensions(data);
+      // Text is painted in the body of the half, away from its divider.
+      for(let y=0;y<d.height;y++) {
+        const [tint,,,alpha]=pixelAt(data,Math.floor(d.width/4),y);
+        if(!alpha) continue;
+        const fill="#"+base.map((c,i)=>Math.floor((c*(255-tint)+border[i]*tint)/255).toString(16).padStart(2,"0")).join("");
+        assert.ok(contrast(p.accentText,fill)>=4.5,f.id+"/"+p.id+" "+kind+" row "+y);
+      }
+    }
+  }
 });
 test("two color overrides compose and use native COLORREF byte order", () => {
   assert.equal(colorref("#123456"),"563412");
@@ -204,3 +260,4 @@ test("resource generation is deterministic and project identities do not collide
     }
   }
 });
+
