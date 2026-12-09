@@ -4472,22 +4472,18 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	m_pAccessible=NULL;
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		if (SUCCEEDED(m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher)))
+		// An MSAA default action can create a submenu inside its parent's
+		// disconnectable COM context. Marshal the stored proxy in the root UI
+		// context, where normal WM_GETOBJECT dispatch uses it.
+		if (m_pParent)
+			m_pAccessibleUiContext=m_pParent->m_pAccessibleUiContext;
+		else
+			CoGetObjectContext(IID_IContextCallback,(void**)&m_pAccessibleUiContext);
+		if (m_pAccessibleUiContext)
 		{
-			CreateAccessibleData createData={this};
 			ComCallData callData={};
-			callData.pUserDefined=&createData;
-			if (SUCCEEDED(m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL)))
-			{
-				if (FAILED(CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&m_pAccessible)))
-				{
-					m_pAccessibleContext=NULL;
-				}
-			}
-			else
-			{
-				m_pAccessibleContext=NULL;
-			}
+			callData.pUserDefined=this;
+			m_pAccessibleUiContext->ContextCallback(InitializeAccessible,&callData,IID_IAccessible,4,NULL);
 		}
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 	}
@@ -4499,6 +4495,22 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	return 0;
 }
 
+HRESULT __stdcall CMenuContainer::InitializeAccessible( ComCallData *pData )
+{
+	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
+	HRESULT hr=pMenu->m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+	if (FAILED(hr)) return hr;
+	CreateAccessibleData createData={pMenu};
+	ComCallData callData={};
+	callData.pUserDefined=&createData;
+	hr=pMenu->m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+	if (SUCCEEDED(hr))
+		hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pMenu->m_pAccessible);
+	if (FAILED(hr))
+		pMenu->m_pAccessibleContext=NULL;
+	return hr;
+}
+
 HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 {
 	CreateAccessibleData *pCreateData=(CreateAccessibleData*)pData->pUserDefined;
@@ -4508,6 +4520,15 @@ HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 	{
 		pAccessible->Reset();
 	}
+	return hr;
+}
+
+HRESULT __stdcall CMenuContainer::ReleaseAccessibleInUi( ComCallData *pData )
+{
+	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
+	HRESULT hr=pMenu->m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+	pMenu->m_pAccessibleContext=NULL;
+	pMenu->m_pAccessible=NULL;
 	return hr;
 }
 
@@ -6203,10 +6224,13 @@ LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 	if (m_pAccessible)
 	{
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
-		m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
-		m_pAccessibleContext=NULL;
-		m_pAccessible=NULL;
+		// Opening a sibling via MSAA can destroy this popup synchronously
+		// inside the parent's COM context. Retire our proxy in its UI context.
+		ComCallData callData={};
+		callData.pUserDefined=this;
+		m_pAccessibleUiContext->ContextCallback(ReleaseAccessibleInUi,&callData,IID_IAccessible,4,NULL);
 	}
+	m_pAccessibleUiContext=NULL;
 	if (m_pDropTargetHelper && m_pDragObject)
 	{
 		m_pDropTargetHelper->DragLeave();
