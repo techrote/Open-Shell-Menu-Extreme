@@ -193,15 +193,23 @@ static int RunAccessibilityRegression(const fs::path &reportPath)
                 programsChildren=programs.children;
                 Open(child,programs,L"Typography",keyboard!=0,leaf);
                 leafChildren=leaf.children;
-                disconnected=CloseLeaf(child,leaf);
-                Require(disconnected==RPC_E_DISCONNECTED,"Closed leaf proxy did not disconnect while its process remained live.");
+                // Opening a sibling destroys the old popup synchronously. In
+                // direct-MSAA cases this happens inside the parent's COM
+                // context, exercising a different teardown path from WM_CLOSE.
+                Node sibling;
+                Open(child,programs,L"Empty category",keyboard!=0,sibling);
+                long oldCount=0;
+                disconnected=leaf.accessible->get_accChildCount(&oldCount);
+                Require(disconnected==RPC_E_DISCONNECTED,"Replaced leaf proxy did not disconnect while its process remained live.");
+                Require(sibling.children==1,"The native empty sibling did not expose its placeholder.");
                 parentsRetained=StillAccessible(root) && StillAccessible(programs);
-                Require(parentsRetained,"Closing the leaf invalidated a live parent accessible object.");
+                Require(parentsRetained,"Replacing the leaf invalidated a live parent accessible object.");
                 Open(child,programs,L"Typography",keyboard!=0,reopened);
                 reopenedChildren=reopened.children;
-                long oldCount=0;
                 stillDisconnected=leaf.accessible->get_accChildCount(&oldCount);
                 Require(stillDisconnected==RPC_E_DISCONNECTED,"A retired accessible proxy reattached to a reopened native menu.");
+                Require(sibling.accessible->get_accChildCount(&oldCount)==RPC_E_DISCONNECTED,
+                    "Replaced empty sibling proxy did not disconnect.");
                 Require(StillAccessible(root) && StillAccessible(programs),"Reopening the leaf invalidated a parent.");
                 Require(CloseLeaf(child,reopened)==RPC_E_DISCONNECTED,"Reopened leaf proxy did not disconnect cleanly.");
             }
@@ -233,7 +241,7 @@ static int RunAccessibilityRegression(const fs::path &reportPath)
     }
     std::ostringstream report;
     report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
-        <<",\"qualification\":\"actual native MSAA default actions, keyboard control and live-process proxy disconnection; not Narrator/NVDA or physical-shell acceptance\""
+        <<",\"qualification\":\"actual native MSAA default actions, keyboard control, synchronous sibling replacement and live-process proxy disconnection; not Narrator/NVDA or physical-shell acceptance\""
         <<",\"expectedScenarios\":6,\"fixtureValuesRestored\":"<<(restored?"true":"false")
         <<",\"scenarios\":["<<cases.str()<<"],\"failures\":["<<failures.str()<<"]}";
     Require(ExtremeEvidence::Write(reportPath.c_str(),report.str()),"Cannot save native accessibility report.");
