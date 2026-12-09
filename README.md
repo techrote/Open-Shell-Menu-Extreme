@@ -9,6 +9,7 @@ Use the source-matched **Open-Shell-Extreme-Evaluator-x64** artifact linked from
 - [Evaluator, reproducible build and rollback](docs/WINDOWS-EVALUATOR.md)
 - [Required physical shell qualification](docs/PHYSICAL-SHELL-QUALIFICATION.md)
 - [Fork architecture and upstream boundaries](docs/FORK-ARCHITECTURE.md)
+- [Engineering evidence and controlled defect witnesses](docs/ENGINEERING-EVIDENCE.md)
 - [Appearance controls and future RetroBar contract](docs/extreme-appearance.md)
 - [Menu workspaces and search behavior](Docs/Extreme/Menu-workspaces.md)
 

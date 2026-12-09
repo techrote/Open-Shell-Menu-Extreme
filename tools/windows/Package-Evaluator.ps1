@@ -48,7 +48,7 @@ foreach ($name in @('Evaluate.cmd', 'Evaluate.ps1', 'Start-InSandbox.ps1', 'Sand
 'Isolated evaluator only. Keep this file beside every supplied native executable and DLL. It is an accidental-launch guard, not cryptographic VM attestation.' | Set-Content -LiteralPath (Join-Path $package 'EVALUATOR-ONLY') -Encoding ascii
 $documentation = Join-Path $package 'Documentation'
 New-Item -ItemType Directory -Path $documentation | Out-Null
-foreach ($name in @('WINDOWS-EVALUATOR.md', 'PHYSICAL-SHELL-QUALIFICATION.md', 'FORK-ARCHITECTURE.md', 'extreme-appearance.md')) {
+foreach ($name in @('WINDOWS-EVALUATOR.md', 'PHYSICAL-SHELL-QUALIFICATION.md', 'FORK-ARCHITECTURE.md', 'ENGINEERING-EVIDENCE.md', 'extreme-appearance.md')) {
     Copy-Item -LiteralPath (Join-Path $repo "docs/$name") -Destination $documentation
 }
 Copy-Item -LiteralPath (Join-Path $repo 'Docs/Extreme/Menu-workspaces.md') -Destination (Join-Path $documentation 'MENU-WORKSPACES.md')

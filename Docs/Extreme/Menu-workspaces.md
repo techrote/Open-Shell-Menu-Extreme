@@ -54,6 +54,31 @@ created worker threads and gives the exit event priority. Cancellation generatio
 are invalidated before joining. It does not free shared state beneath a live
 worker; an unresponsive third-party COM provider can still delay shutdown.
 
+## Native accessibility lifecycle
+
+Each menu registers its accessibility interface in the standard COM Global
+Interface Table and keeps only the registration cookie. Every native
+WM_GETOBJECT request resolves and releases a local proxy in the calling COM
+context. This matters when a screen-reader default action creates a popup, or
+replaces an open sibling, synchronously inside an accessibility object. A proxy
+retained from the creation context would be invalid during later UI dispatch.
+
+Teardown invalidates the cookie before notifying observers, disconnects the
+menu's existing private COM context and revokes the global registration.
+Reentrant requests cannot resolve a menu being destroyed. Item activation
+remains immediate; no deferred row index or synthetic key is introduced into
+the product action path. The new code uses the existing UI thread and does not
+retain a parent window or a separate root-context callback.
+
+The real empty-folder placeholder now reports MSAA's unavailable state. It keeps
+its upstream focusability because native selection and folder-background context
+operations already allow that row to receive focus.
+
+The evaluator's native accessibility regression checks direct default actions,
+a keyboard-opening control, sibling replacement, retained-parent access and
+retired-proxy disconnection across all three cascading layouts. Those checks
+are separate from physical screen-reader qualification.
+
 ## Qualification boundary
 
 The isolated evaluator and exact CI source/artifact identity belong to the

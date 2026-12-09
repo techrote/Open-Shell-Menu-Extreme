@@ -225,6 +225,8 @@ static bool CloseChild(Child &child)
 
 static Child Launch(const fs::path &exe,const std::wstring &arguments)
 {
+    // UXUI-Extreme: finish allocations before acquiring a raw process-job handle.
+    std::wstring command=QuoteArgument(exe.wstring())+L" "+arguments;
     Child child;
     child.job=CreateJobObjectW(NULL,NULL);
     Require(child.job!=NULL,"Cannot create evaluator child job.");
@@ -235,7 +237,6 @@ static Child Launch(const fs::path &exe,const std::wstring &arguments)
         CloseHandle(child.job);
         throw std::runtime_error("Cannot bound evaluator child lifetime.");
     }
-    std::wstring command=QuoteArgument(exe.wstring())+L" "+arguments;
     STARTUPINFOW start={sizeof(start)};
     PROCESS_INFORMATION process={};
     if (!CreateProcessW(exe.c_str(),command.data(),NULL,NULL,FALSE,CREATE_SUSPENDED,NULL,g_Directory.c_str(),&start,&process))
@@ -439,6 +440,7 @@ static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
 #include "ExtremePresetRegression.h"
 #include "ExtremeAccessibilityProbe.h"
 #include "ExtremeExplorerRegression.h"
+#include "ExtremeAccessibilityRegression.h"
 
 struct MenuWindows { DWORD process;std::vector<HWND> windows; };
 static BOOL CALLBACK CollectMenuWindows(HWND window,LPARAM parameter)
@@ -985,6 +987,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--explorer-regression") code=RunExplorerRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--accessibility-regression") code=RunAccessibilityRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--explorer-fixture-case") code=RunExplorerFixtureCase(args[1],fs::path(args[2]));
         else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();

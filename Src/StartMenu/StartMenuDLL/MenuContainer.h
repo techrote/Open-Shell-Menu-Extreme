@@ -630,7 +630,9 @@ private:
 	CComPtr<IShellItem> m_pDropFolder[2]; // the primary folder (used only as a drop target)
 	CComPtr<IShellView> m_pShellView; // keep the view alive because some buggy namespace extensions clean up if there is no view
 	CComPtr<IContextCallback> m_pAccessibleContext;
-	CComPtr<IAccessible> m_pAccessible;
+	// UXUI-Extreme: avoid a stored proxy bound to the creation context.
+	CComPtr<IGlobalInterfaceTable> m_pAccessibleTable;
+	DWORD m_AccessibleCookie;
 	CComPtr<CDropTargetProxy> m_pDropTargetProxy;
 	DWORD m_InputCookie;
 	std::vector<int> m_ColumnOffsets;

@@ -49,7 +49,9 @@ g++ -std=c++17 -Wall -Wextra -Werror -O2 Tests/Menu/presets_contract.cpp -o /tmp
 
 The cumulative disposable evaluator provides `--search-regression <absolute-report.json>`.
 It launches the actual source-matched Start menu with its native search edit and
-MSAA selection path. Six scenarios cover all three menu styles, replacing a
+MSAA selection path. Before measuring input, a bounded ten-second wait observes
+the actual visible search edit owned by the launched process; process exit or
+lost window ownership fails the probe. Six scenarios cover all three menu styles, replacing a
 selected program result with another program and replacing a selected path
 completion with a program. A delayed query is replaced and Enter is sent inside
 the configured 1000 ms debounce interval; exceeding that interval is an
@@ -98,6 +100,29 @@ source, all nine scenarios pass, `fixtureValuesRestored` is true and the failure
 array is empty. The native policy case covers one actual locked setting; the
 portable model separately checks denial at every owned field. Physical shell
 qualification and other real policy combinations remain required.
+
+## Native accessibility lifecycle regression
+
+The cumulative evaluator provides `--accessibility-regression <absolute-report.json>`.
+Six scenarios cover all three menu styles with cascading Programs, using direct
+MSAA default actions and native posted-forward-key controls. The actual provider
+must expose the popup-menu role and real child entries. The test opens Programs
+and Typography, keeps the leaf's `IAccessible` alive, replaces it with Empty
+category, and reopens Typography.
+
+Replacing a sibling can destroy the previous popup synchronously inside the
+parent's accessibility COM context. The old client must return
+`RPC_E_DISCONNECTED` while both parent menus and the new leaf remain usable.
+The retired client must stay disconnected after a replacement window is created.
+A final native leaf-close action also exercises normal posted-window teardown.
+Each complete child process must retire cleanly; fixture values in the four
+menu/shared root and Settings keys are restored through the same shared helper
+used by search and preset tests.
+
+Count evidence only when the source matches, all six scenarios pass, the failures
+array is empty and `fixtureValuesRestored` is true. The automated fixture uses
+the hosted runner's English menu labels and does not qualify Narrator, NVDA,
+translated/RTL navigation, touch input or a physical Explorer session.
 
 ## Native acceptance still required
 

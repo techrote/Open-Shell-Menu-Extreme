@@ -755,6 +755,7 @@ CMenuContainer::CMenuContainer( CMenuContainer *pParent, int index, int options,
 	m_DropTargetIndex=-1;
 	m_PanPosY=m_Overpan=m_PointerId=0;
 	m_InputCookie=0;
+	m_AccessibleCookie=0; // UXUI-Extreme: publish only a completed COM registration.
 	m_ScrollTheme=NULL;
 
 	CoCreateInstance(CLSID_DragDropHelper,NULL,CLSCTX_INPROC_SERVER,IID_IDropTargetHelper,(void**)&m_pDropTargetHelper);
@@ -4469,25 +4470,35 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	if (m_Options&CONTAINER_SEARCH)
 		s_SearchMenu=m_hWnd;
 	s_HotPos=GetMessagePos();
-	m_pAccessible=NULL;
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		if (SUCCEEDED(m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher)))
+		// UXUI-Extreme: a submenu can be created inside its parent's MSAA COM context.
+		// Keep a GIT cookie, and obtain a proxy for each calling context.
+		HRESULT hr=m_pAccessibleTable.CoCreateInstance(CLSID_StdGlobalInterfaceTable);
+		if (SUCCEEDED(hr))
+			hr=m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+		if (SUCCEEDED(hr))
 		{
 			CreateAccessibleData createData={this};
 			ComCallData callData={};
 			callData.pUserDefined=&createData;
-			if (SUCCEEDED(m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL)))
-			{
-				if (FAILED(CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&m_pAccessible)))
-				{
-					m_pAccessibleContext=NULL;
-				}
-			}
-			else
-			{
-				m_pAccessibleContext=NULL;
-			}
+			CComPtr<IAccessible> pAccessible;
+			hr=m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+			if (SUCCEEDED(hr))
+				hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pAccessible);
+			if (SUCCEEDED(hr))
+				hr=m_pAccessibleTable->RegisterInterfaceInGlobal(pAccessible,IID_IAccessible,&m_AccessibleCookie);
+		}
+		if (FAILED(hr))
+		{
+			// A failed initialization must publish no cookie or live owner.
+			if (m_AccessibleCookie)
+				m_pAccessibleTable->RevokeInterfaceFromGlobal(m_AccessibleCookie);
+			m_AccessibleCookie=0;
+			if (m_pAccessibleContext)
+				m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+			m_pAccessibleContext=NULL;
+			m_pAccessibleTable=NULL;
 		}
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 	}
@@ -6200,12 +6211,17 @@ LRESULT CMenuContainer::OnChar( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& b
 LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
 	LOG_MENU(LOG_OPEN,L"Close Menu, ptr=%p",this);
-	if (m_pAccessible)
+	if (m_AccessibleCookie)
 	{
+		// UXUI-Extreme: UI message dispatch serializes cookie use. Invalidate before the
+		// event/callback so reentrant WM_GETOBJECT cannot resolve this menu.
+		DWORD cookie=m_AccessibleCookie;
+		m_AccessibleCookie=0;
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 		m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+		m_pAccessibleTable->RevokeInterfaceFromGlobal(cookie);
 		m_pAccessibleContext=NULL;
-		m_pAccessible=NULL;
+		m_pAccessibleTable=NULL;
 	}
 	if (m_pDropTargetHelper && m_pDragObject)
 	{
@@ -7308,15 +7324,15 @@ void CMenuContainer::RemoveMFUShortcut( unsigned int hash, bool bAppId )
 
 LRESULT CMenuContainer::OnGetAccObject( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
-	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_pAccessible)
+	// UXUI-Extreme: resolve a local proxy for this dispatch's COM context.
+	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_AccessibleCookie)
 	{
-		return LresultFromObject(IID_IAccessible,wParam,m_pAccessible);
+		CComPtr<IAccessible> pAccessible;
+		if (SUCCEEDED(m_pAccessibleTable->GetInterfaceFromGlobal(m_AccessibleCookie,IID_IAccessible,(void**)&pAccessible)))
+			return LresultFromObject(IID_IAccessible,wParam,pAccessible);
 	}
-	else
-	{
-		bHandled=FALSE;
-		return 0;
-	}
+	bHandled=FALSE;
+	return 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

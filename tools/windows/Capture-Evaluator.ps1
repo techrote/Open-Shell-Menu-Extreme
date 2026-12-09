@@ -108,12 +108,13 @@ function Stop-EvaluatorProcesses {
     }
 }
 $qualification = [ordered]@{
-    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false}
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false}
     failures = New-Object 'System.Collections.Generic.List[object]'
     images = @()
     searchScenarios = 0
     presetScenarios = 0
     explorerScenarios = 0
+    accessibilityScenarios = 0
 }
 function Invoke-QualificationGate {
     param([string]$Name, [scriptblock]$Body)
@@ -281,6 +282,29 @@ try {
             if (!$explorerNames.Contains($name)) { throw 'Native Explorer recovery coverage is incomplete.' }
         }
     }
+    Invoke-QualificationGate -Name 'accessibility' -Body {
+        $accessibilityPath = Join-Path $output 'accessibility-regression.json'
+        $accessibilityExit = Invoke-Evaluator -Arguments ('--accessibility-regression "' + $accessibilityPath + '"') -TimeoutMs 360000
+        $accessibility = Get-Content -LiteralPath $accessibilityPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $accessibility -Name 'accessibility-regression.json'
+        $qualification.accessibilityScenarios = @($accessibility.scenarios).Count
+        if ($accessibilityExit -ne 0) { throw "Native accessibility lifecycle regression failed (exit $accessibilityExit)." }
+        if ($accessibility.schemaVersion -ne 1 -or $accessibility.expectedScenarios -ne 6 -or @($accessibility.scenarios).Count -ne 6 -or @($accessibility.failures).Count -or !$accessibility.fixtureValuesRestored) { throw 'Native accessibility report is incomplete or failed to restore fixture settings.' }
+        $accessibilityNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($scenario in $accessibility.scenarios) {
+            if (!$accessibilityNames.Add([string]$scenario.scenario) -or !$scenario.passed -or !$scenario.liveParentsRetained -or !$scenario.childRetiredCleanly) { throw 'Native accessibility lost a live parent, repeated a case, or did not retire its child cleanly.' }
+            if ($scenario.programsStyle -ne 0 -or $scenario.programsChildren -le 0 -or $scenario.leafChildren -le 0 -or $scenario.reopenedLeafChildren -le 0) { throw 'Native accessibility did not observe the configured nested cascade and reopened leaf.' }
+            if ($scenario.closedLeafHresult -ne 2147549448 -or $scenario.retiredLeafAfterReopenHresult -ne 2147549448) { throw 'A retired native accessible proxy did not remain RPC_E_DISCONNECTED.' }
+            if ($scenario.scenario -cmatch '^layout-([1-3])-(direct-msaa-default|posted-forward)$') {
+                if ($scenario.menuStyle -ne ([int]$Matches[1] - 1)) { throw 'Native accessibility scenario used the wrong menu layout.' }
+            } else { throw 'Unknown native accessibility scenario.' }
+        }
+        foreach ($layout in 1..3) {
+            foreach ($route in @('direct-msaa-default','posted-forward')) {
+                if (!$accessibilityNames.Contains("layout-$layout-$route")) { throw 'Native accessibility direct-action/keyboard coverage is incomplete.' }
+            }
+        }
+    }
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -297,6 +321,8 @@ try {
         nativeCaptureMatrixPassed=$qualification.gates.captures
         nativeExplorerRecoveryPassed=$qualification.gates.explorer
         nativeExplorerScenarios=$qualification.explorerScenarios
+        nativeAccessibilityRegressionPassed=$qualification.gates.accessibility
+        nativeAccessibilityScenarios=$qualification.accessibilityScenarios
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios
         nativeSearchRegressionPassed=$qualification.gates.search
@@ -309,7 +335,7 @@ try {
     Write-Host "Validated $($qualification.images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {
