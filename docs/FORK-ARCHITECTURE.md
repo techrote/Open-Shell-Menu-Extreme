@@ -56,6 +56,8 @@ The evaluator uses a fresh child for each menu/settings cycle. The skin probe in
 
 Each workbench child starts suspended, enters an exact owned job with kill-on-close, then resumes. Potentially allocating command construction precedes raw-handle acquisition. If an expected module export is missing, its fresh evaluator process retains the DLL until exit so an asynchronous initialization thread cannot run in unloaded code. Cleanup first requests normal window closure and records forced termination as a failed lifecycle result. It never terminates processes by a global name.
 
+Split-control evidence is an additional evaluator header, not a new renderer. It captures four native states per case, measures each independently selected half and observes real GUI-thread focus after cascade/context dismissal. Exclusive Alpha/Beta sentinels distinguish the intended command from other fixture items. Existing Shift+Enter keep-open activation and ordinary Enter have separate qualification records; the latter has retained no-hook lifetime failures.
+
 The capture runner accepts only visible windows owned by the launched child. It positions those windows on the disposable desktop without resizing the rendered content, captures pixels through GDI, and rejects clipped/blank/incomplete evidence. An Open-Shell DPI override tests layout; it does not simulate a physical monitor change.
 
 ## Offline build policy

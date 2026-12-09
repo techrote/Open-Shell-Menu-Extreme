@@ -108,7 +108,7 @@ function Stop-EvaluatorProcesses {
     }
 }
 $qualification = [ordered]@{
-    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false;workbench=$false}
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false;workbench=$false;split=$false}
     failures = New-Object 'System.Collections.Generic.List[object]'
     images = @()
     searchScenarios = 0
@@ -117,6 +117,8 @@ $qualification = [ordered]@{
     accessibilityScenarios = 0
     workbenchScenarios = 0
     workbenchImages = @()
+    splitScenarios = 0
+    splitImages = @()
 }
 function Invoke-QualificationGate {
     param([string]$Name, [scriptblock]$Body)
@@ -334,7 +336,7 @@ try {
         $columns = @{'three-columns'=3;'three-columns-short'=3;'two-columns'=2;'one-column'=1}
         foreach ($scenario in $workbench.scenarios) {
             $name = [string]$scenario.scenario
-            if (!$columns.ContainsKey($name) -or !$workbenchNames.Add($name) -or !$scenario.passed -or !$scenario.childRetiredCleanly -or !$scenario.initialWindowFitsWorkArea -or !$scenario.resizedWindowFitsWorkArea -or !$scenario.nativeResizable) { throw 'Native workbench did not fit, expose resize controls or retire cleanly.' }
+            if ($name -cnotin @($columns.Keys) -or !$workbenchNames.Add($name) -or !$scenario.passed -or !$scenario.childRetiredCleanly -or !$scenario.initialWindowFitsWorkArea -or !$scenario.resizedWindowFitsWorkArea -or !$scenario.nativeResizable) { throw 'Native workbench did not fit, expose resize controls or retire cleanly.' }
             if ($scenario.columns -ne $columns[$name] -or $scenario.expectedColumns -ne $columns[$name] -or $scenario.controls -ne 23 -or !$scenario.horizontalBoundsPassed -or !$scenario.interactiveNonoverlap -or $scenario.tabFocusChecks -ne 14 -or $scenario.tabTransitions -ne 13 -or !$scenario.allTabFocusVisible -or !$scenario.focusWrappedVisible -or $scenario.windowsDpi -le 0) { throw 'Native workbench reflow or complete Tab-focus geometry failed.' }
             $requiresScroll = $name -cne 'three-columns'
             if ($scenario.scrollRequired -ne $requiresScroll -or $scenario.maximumScrollPixels -lt 0 -or ($requiresScroll -and $scenario.maximumScrollPixels -le 0) -or @($scenario.captures).Count -ne 2) { throw 'Native workbench did not scroll through its short viewport or capture both focus positions.' }
@@ -359,6 +361,65 @@ try {
         }
         if ($workbenchNames.Count -ne 4 -or $workbenchPaths.Count -ne 8) { throw 'Native workbench viewport coverage is incomplete.' }
     }
+    Invoke-QualificationGate -Name 'split' -Body {
+        $splitPath = Join-Path $output 'split-regression.json'
+        $splitExit = Invoke-Evaluator -Arguments ('--split-regression "' + $splitPath + '"') -TimeoutMs 240000
+        $split = Get-Content -LiteralPath $splitPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $split -Name 'split-regression.json'
+        $qualification.splitScenarios = @($split.scenarios).Count
+        if ($splitExit -ne 0) { throw "Native split interaction regression failed (exit $splitExit)." }
+        if ($split.schemaVersion -ne 1 -or $split.expectedScenarios -ne 4 -or @($split.scenarios).Count -ne 4 -or $split.expectedCaptures -ne 16 -or @($split.captures).Count -ne 16 -or @($split.failures).Count -or !$split.fixtureValuesRestored -or !$split.fixtureFilesRemoved -or !$split.pointerRestored) { throw 'Native split report is incomplete or failed exact fixture/pointer cleanup.' }
+        # This gate exercises the existing keep-open command route. Ordinary Enter
+        # in the no-hook developer host has separate adverse lifetime evidence.
+        if ($split.plainEnterQualified -ne $false) { throw 'Split report changed its ordinary-Enter qualification scope.' }
+        $expected = @{
+            'split-workshop-classic1-gradient'=@('Extreme Workshop',0,'gradient')
+            'split-foundry-classic2-gradient'=@('Extreme Foundry',1,'gradient')
+            'split-slate-win7-flat'=@('Extreme Slate',2,'flat')
+            'split-workshop-win7-system'=@('Extreme Workshop',2,'system-colours')
+        }
+        $splitNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $splitPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $splitStates = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($scenario in $split.scenarios) {
+            $name = [string]$scenario.scenario
+            if ($name -cnotin @($expected.Keys) -or !$splitNames.Add($name)) { throw 'Native split scenario identity is duplicated or unexpected.' }
+            $identity = $expected[$name]
+            if ($scenario.theme -cne $identity[0] -or $scenario.style -ne $identity[1] -or $scenario.mode -cne $identity[2] -or $scenario.dpi -ne 96) { throw 'Native split theme/layout/mode coverage changed.' }
+            foreach ($field in @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','keepOpenCommandObserved','menuRetainedForCommand','noSentinelsDuringNavigation','nativeChildClosed','passed')) {
+                if ($scenario.$field -ne $true) { throw "Native split interaction failed $field in $name." }
+            }
+            if ($scenario.unrelatedAlphaActivated -ne $false -or [string]$scenario.adverseCapture) { throw 'Native split command ownership or adverse-state check failed.' }
+            $pixels = $scenario.screenColorrefs
+            if (@($pixels.normal).Count -ne 2 -or @($pixels.label).Count -ne 2 -or @($pixels.arrow).Count -ne 2 -or $pixels.normal[0] -eq $pixels.label[0] -or $pixels.normal[1] -ne $pixels.label[1] -or $pixels.normal[0] -ne $pixels.arrow[0] -or $pixels.normal[1] -eq $pixels.arrow[1]) { throw 'Native split pixels do not prove independently selected halves.' }
+            $rectangle = @($scenario.comparisonRect)
+            if ($rectangle.Count -ne 4 -or $rectangle[2] -le $rectangle[0] -or $rectangle[3] -le $rectangle[1]) { throw 'Native split comparison rectangle is invalid.' }
+        }
+        Add-Type -AssemblyName System.Drawing
+        foreach ($capture in $split.captures) {
+            $name = [string]$capture.scenario
+            $state = [string]$capture.state
+            $relative = [string]$capture.path
+            if (!$splitNames.Contains($name) -or $state -cnotin @('normal','label','arrow','cascade') -or !$splitStates.Add("$name/$state") -or $relative -cne "$name-$state.png" -or !$splitPaths.Add($relative)) { throw 'Native split capture identity or coverage is invalid.' }
+            $windowCount = if ($state -ceq 'cascade') { 2 } else { 1 }
+            if ($capture.kind -cne 'native-window' -or $capture.method -cne 'screen BitBlt of visible process-owned native window(s)' -or $capture.windowCount -ne $windowCount -or $capture.captureBackdropColor -cne '#303030' -or $capture.captureBackdrop -cne 'temporary opaque evaluator-owned Win32 window behind targets; screen BitBlt, no image compositing' -or !$capture.positionedForCapture -or !$capture.backdropTargetGeometryUnchanged -or !$capture.backdropForegroundUnchanged -or !$capture.backdropDestroyed) { throw 'Native split capture ownership/geometry contract failed.' }
+            $file = Join-Path $output $relative
+            $bitmap = [Drawing.Bitmap]::FromFile($file)
+            try {
+                if ($bitmap.Width -ne $capture.width -or $bitmap.Height -ne $capture.height -or $bitmap.Width -lt 160 -or $bitmap.Height -lt 120 -or $bitmap.Width -gt 8192 -or $bitmap.Height -gt 8192) { throw "Native split capture dimensions disagree: $relative" }
+                $colours = New-Object 'System.Collections.Generic.HashSet[int]'
+                $dx = [Math]::Max(1, [int]($bitmap.Width / 64))
+                $dy = [Math]::Max(1, [int]($bitmap.Height / 64))
+                for ($y=0; $y -lt $bitmap.Height; $y+=$dy) {
+                    for ($x=0; $x -lt $bitmap.Width; $x+=$dx) { [void]$colours.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+                }
+                if ($colours.Count -lt 12) { throw "Native split capture appears blank: $relative" }
+                $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                $qualification.splitImages += [ordered]@{path=$relative;scenario=$name;state=$state;width=$bitmap.Width;height=$bitmap.Height;sha256=$hash;sampledColours=$colours.Count}
+            } finally { $bitmap.Dispose() }
+        }
+        if ($splitNames.Count -ne 4 -or $splitStates.Count -ne 16 -or $splitPaths.Count -ne 16) { throw 'Native split image coverage is incomplete.' }
+    }
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -381,6 +442,9 @@ try {
         nativeWorkbenchRegressionPassed=$qualification.gates.workbench
         nativeWorkbenchScenarios=$qualification.workbenchScenarios
         workbenchImages=$qualification.workbenchImages
+        nativeSplitInteractionPassed=$qualification.gates.split
+        nativeSplitInteractionScenarios=$qualification.splitScenarios
+        splitImages=$qualification.splitImages
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios
         nativeSearchRegressionPassed=$qualification.gates.search
@@ -390,10 +454,10 @@ try {
         images=$qualification.images
     } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $output 'capture-checks.json') -Encoding utf8
     if ($qualification.failures.Count) { throw "$($qualification.failures.Count) native qualification gate(s) failed; inspect capture-checks.json and the retained reports." }
-    Write-Host "Validated $($qualification.images.Count) actual native UI captures for $($manifest.source.commit)."
+    Write-Host "Validated $($qualification.images.Count) menu/settings, $($qualification.workbenchImages.Count) workbench and $($qualification.splitImages.Count) split-state native captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'workbench-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'workbench-regression.json', 'split-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {

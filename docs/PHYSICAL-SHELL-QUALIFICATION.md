@@ -29,7 +29,7 @@ The ordinary owner test uses the supplied Sandbox evaluator and changes no host 
 | Native theme matrix | Open Workshop, Foundry and Slate in classic, two-column and Windows 7 layouts where supported. | Text, selections, separators, captions, search and shutdown areas remain readable; no opaque gaps or texture seams. |
 | Layout and presets | Apply each workspace preset, change density/navigation settings and open ordinary upstream settings. | Expected fields change; unrelated settings remain intact; locked controls are respected. |
 | Keyboard and search | Tab, arrows, Home/End, Page Up/Down, Escape and Enter; type rapidly, erase and replace a query. | Focus remains visible; no stale query launches; final query results are coherent and responsive. |
-| Context and organization | Open program folders and context menus, invoke fixture actions and navigate back. Check each half of split items independently. | Correct item ownership, normal/hot/pressed drawing and dismissal; no unintended duplicate launch. |
+| Context and organization | Open program folders and context menus, invoke fixture actions and navigate back. Check each split half and ordinary Enter/Shift+Enter independently. | Correct item ownership, normal/hot/pressed drawing and dismissal; no unintended duplicate launch. Preserve the documented no-hook custom-command failure as FAIL rather than inferring success from keep-open activation. |
 | Explorer settings | Open the native Explorer settings panel, switch pages, edit and cancel. | Actual native controls render and close without starting a host Explorer extension. |
 | Close/reopen | Close each window and the workbench; open a new sandbox session. | No retained background shell process; fresh disposable state on the next session. |
 
@@ -44,6 +44,7 @@ These checks are **NOT RUN** until an engineer fills the record with observation
 | Clean install | Install the exact unsigned, offline candidate in the snapshot VM. | Installer completes, expected components only, no updater service/task/shortcut; record UAC prompts. |
 | Startup | Start the menu through its intended installed path. | One instance, usable menu, stock taskbar remains recoverable, no updater contact. |
 | Login | Log out and back in; restart the VM once. | Desktop and stock-shell fallback remain accessible; no login loop or duplicate menu process. |
+| Custom command launch | In the installed snapshot-VM host, execute a harmless custom command by ordinary Enter/click and by Shift+Enter; also repeat the documented no-hook control. | Exactly the chosen command runs; closing the menu does not abandon an in-flight launch. Record each route independently. |
 | Normal exit | Exit Open-Shell using its own controls. | Windows Start/taskbar behavior returns, with no blank taskbar or stranded hook. |
 | Forced termination | Terminate only the candidate process in the VM, then test stock Start and restart the candidate. | Stock shell remains usable; restart has no duplicate ownership or unreleased objects. |
 | Explorer restart | Restart Explorer using Task Manager in the VM while the candidate is running, then exit the candidate. | No persistent hook to a dead taskbar; ownership recovers without hanging login. |
