@@ -404,6 +404,7 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
 
 static int ProbeSkins(const fs::path &report)
 {
+    Require(report.is_absolute(),"Native skin report path must be absolute.");
     HMODULE module=LoadLibraryExW((g_Directory/L"StartMenuDLL.dll").c_str(),NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (!module) return 4;
     using Probe=int(WINAPI*)(const wchar_t*);
