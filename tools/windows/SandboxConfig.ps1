@@ -1,4 +1,4 @@
-# UXUI-Extreme: pure .wsb serialization; no filesystem, process or settings effects.
+# UXUI-Extreme: pure .wsb serialization plus bounded host evidence-directory allocation.
 function New-ExtremeSandboxConfiguration {
     [CmdletBinding()]
     param(
@@ -46,4 +46,42 @@ function New-ExtremeSandboxConfiguration {
   </LogonCommand>
 </Configuration>
 "@
+}
+
+# Refuse aliases before creating the one writable host output. A lexical prefix
+# alone cannot prove containment when an existing ancestor is a junction.
+function Assert-ExtremeOrdinaryDirectory {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $directory = Get-Item -LiteralPath $Path -Force
+    while ($null -ne $directory) {
+        if (!($directory -is [IO.DirectoryInfo]) -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Sandbox output requires ordinary local directories without junctions or symbolic links; move the package to a plain local folder.'
+        }
+        $directory = $directory.Parent
+    }
+}
+function New-ExtremeSandboxEvidenceDirectory {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$PackagePath,
+        [ValidatePattern('^$|^[A-Za-z0-9][A-Za-z0-9-]*$')][string]$RunName = ''
+    )
+    if ($PackagePath -notmatch '^[A-Za-z]:[\\/]') { throw 'Evidence allocation requires an absolute local Windows package path.' }
+    $root = [IO.Path]::GetFullPath($PackagePath)
+    Assert-ExtremeOrdinaryDirectory -Path $root
+    $evidenceRoot = Join-Path $root 'Evidence'
+    if (Test-Path -LiteralPath $evidenceRoot) {
+        Assert-ExtremeOrdinaryDirectory -Path $evidenceRoot
+    } else {
+        [void][IO.Directory]::CreateDirectory($evidenceRoot)
+        Assert-ExtremeOrdinaryDirectory -Path $evidenceRoot
+    }
+    if (!$RunName) {
+        $RunName = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+    }
+    $run = Join-Path $evidenceRoot $RunName
+    if (Test-Path -LiteralPath $run) { throw 'Sandbox output run directory already exists; no existing output will be reused.' }
+    [void][IO.Directory]::CreateDirectory($run)
+    Assert-ExtremeOrdinaryDirectory -Path $run
+    return $run
 }
