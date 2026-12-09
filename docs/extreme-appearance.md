@@ -53,7 +53,7 @@ Mixed-DPI monitor moves, RTL, text scaling independent of display scaling, scree
 
 ## Native loader corrections and regression evidence
 
-The native evaluator calls the real **MenuSkin::LoadMenuSkin** path with resource loading. Its positive matrix contains 480 resource, palette, variation, option and DPI assertions. A separate 1,344-call load/reset exercise warms the complete family/style/variation/DPI matrix, then repeats it three times; it samples GDI objects only after each skin has been reset and destroyed. This separates initial item-manager icon caching from sustained growth.
+The native evaluator calls the real **MenuSkin::LoadMenuSkin** path with resource loading. For the three Extreme families, its positive matrix contains 480 resource, palette, variation, option and DPI assertions. A separate 1,344-call load/reset exercise warms the complete family/style/variation/DPI matrix, then repeats it three times; it samples GDI objects only after each skin has been reset and destroyed. This separates initial item-manager icon caching from sustained growth.
 
 A separate 252-load split-state matrix covers all three families, four native skin types, seven authored DPIs, and flat, gradient and forced system-colour options. It checks 1,197 loaded item bitmaps and 3,591 state regions for extents, slice geometry, premultiplied transparency, opaque selected states, vertical flatness or gradient, and the system highlight colour. A failure contributes to the native probe's nonzero exit status. Static menu captures alone do not cover all these states; the loader checks do not invoke a shutdown action.
 
@@ -76,6 +76,20 @@ The negative-resource regression copies a compiled skin to a fresh GUID-named fi
 The before-correction source is [d1e0ca00](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/d1e0ca00ab4052326491591645edf252b2dba0fb), [native run 48191547082](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48191547082), artifact **16232291431**. The corrected source is [2e42c693](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/2e42c6938500cf23f0024e8844de156a03285e0b), [native run 48192524816](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48192524816), artifact **16230774130**. The second run also passed the original 19 native capture scenarios. These historical diagnostic branches contain a temporary branch-only workflow; that workflow is excluded from the integrated feature.
 
 These are observations from a Windows Server 2022 hosted runner, not normative handle counts for every Windows installation. The runtime gate allows four objects per measured round for background activity and fails growth beyond that allowance in every repeated round. It is a bounded regression check; physical shell startup, long-running operation, graphics-driver behavior and owner acceptance remain separate qualifications. Each final evaluator must supply evidence whose source ID matches its own build.
+
+### Retained upstream resource coverage
+
+The original 16 resource files remain available with their native layout scopes. The named loader accepts an extensionless skin name and selects **.skin7** only for Windows 7 style; Classic one column, Classic two columns and All Programs use **.skin**.
+
+| Retained resources | Supported contexts |
+|---|---|
+| Classic Skin.skin; Full Glass.skin; Immersive.skin; Metro.skin; Smoked Glass.skin; Windows Aero.skin; Windows Basic.skin; Windows 8.skin; Windows XP Luna.skin | Classic one column, Classic two columns, All Programs |
+| Classic Skin.skin7; Immersive.skin7; Metallic.skin7; Metro.skin7; Midnight.skin7; Windows Aero.skin7; Windows 8.skin7 | Windows 7 style |
+| Built-in default, separate from those 16 files and from Classic Skin | SKIN resource 1 for Classic one column, Classic two columns and All Programs; resource 2 for Windows 7 style |
+
+The 480 positive contracts and 1,344 repeated loads above exercise the Extreme families. An additional [native upstream compatibility witness](ENGINEERING-EVIDENCE.md#retained-upstream-resource-compatibility) passed 758 calls over the 34 supported disk-file/layout pairs and four built-in contexts at 96, 144 and 192 DPI. It covers defaults, all three native Luna variations (**Blue**, **Olive green**, **Silver**), recorded fresh/reused resource equivalence and bounded GDI lifetime. The other 30 file/layout combinations are inapplicable to that file, not failed loads.
+
+The witness uses a diagnostic DLL built from the unchanged loader/parser at source **2304b86b**, plus an observer, with the exact delivered original skin bytes and matching built-in SKIN text. It is not execution of the delivered DLL binary. Its passing [corrected run 48219781236](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48219781236) establishes this bounded resource coverage; it does not qualify every upstream option, full visual appearance, physical DPI changes, installed shell behavior or arbitrary third-party skins. The existing Extreme checks remain separate.
 
 ## Reproducible developer build
 

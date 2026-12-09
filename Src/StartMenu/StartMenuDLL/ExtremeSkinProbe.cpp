@@ -6,6 +6,7 @@
 #include "Settings.h"
 #include "ExtremeEvaluation.h"
 #include "ExtremeEvidence.h"
+#include "ExtremeUpstreamSkinProbe.h"
 #include <sstream>
 
 
@@ -534,6 +535,14 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         if (failCount++) failures<<',';
         failures<<"{\"check\":\"invalid-mask-recovery\",\"reason\":\"native bad-mask failure, GDI release, or fresh-fixture cleanup contract failed\"}";
     }
+    // Retained original resources share the same loader as the authored Extreme skins.
+    std::ostringstream upstreamCompatibility;
+    bool upstreamCompatibilityPassed=ExtremeUpstreamSkinProbe::Run(upstreamCompatibility);
+    if (!upstreamCompatibilityPassed)
+    {
+        if (failCount++) failures<<',';
+        failures<<"{\"check\":\"retained-upstream-skin-compatibility\",\"reason\":\"supported original resource loading, reset/reload equivalence, or bounded GDI lifetime failed\"}";
+    }
     CloseManagers(true);
     DWORD gdiAfterManagers=SampleGdiObjects(gdiSamplingError);
     const bool samplesValid=gdiSamplingError==ERROR_SUCCESS;
@@ -563,6 +572,7 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         <<"\"rounds\":["<<lifetimeRounds.str()<<"]}"
         <<",\"cacheTransitions\":"<<cacheTransitions.str()<<",\"invalidMask\":"<<missingMask.str()
         <<",\"splitStates\":"<<splitStates.str()
+        <<",\"upstreamCompatibility\":"<<upstreamCompatibility.str()
         <<",\"results\":["<<results.str()<<"],\"failures\":["<<failures.str()<<"]}";
     if (!ExtremeEvidence::Write(reportPath,report.str())) return 3;
     return failCount?1:0;

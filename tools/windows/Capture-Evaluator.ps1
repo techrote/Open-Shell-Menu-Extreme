@@ -189,6 +189,73 @@ try {
             $splitStates += $result.states
         }
         if ($splitItems -ne 1197 -or $splitStates -ne 3591) { throw 'Native split-atlas totals disagree with their result rows.' }
+        # UXUI-Extreme: retain the original disk resources and built-in contexts
+        # in the same native gate; each row must have its exact supported identity.
+        $upstreamResourceNames=@('Classic Skin.skin','Full Glass.skin','Immersive.skin','Metro.skin','Smoked Glass.skin','Windows Aero.skin','Windows Basic.skin','Windows 8.skin','Windows XP Luna.skin','Classic Skin.skin7','Immersive.skin7','Metallic.skin7','Metro.skin7','Midnight.skin7','Windows Aero.skin7','Windows 8.skin7')
+        $upstream = $probe.upstreamCompatibility
+        if (!$upstream.passed -or @($upstream.failures).Count -or $upstream.diskResources -ne 16 -or $upstream.supportedDiskPairs -ne 34 -or $upstream.builtInContexts -ne 4 -or $upstream.notApplicableDiskPairs -ne 30 -or @($upstream.inventory).Count -ne 16 -or $upstream.resultCount -ne 564 -or @($upstream.results).Count -ne 564 -or $upstream.nativeLoadCalls -ne 758) { throw 'Original/default resource matrix failed or is incomplete.' }
+        if (@($upstream.results | Where-Object { !$_.loaded -or !$_.resolvedFileVerified -or !$_.nativeResourceFieldsValid -or !$_.nativeErrorEmpty -or !$_.passed }).Count -or @($upstream.metadataTransitions).Count -ne 38 -or @($upstream.metadataTransitions | Where-Object { !$_.metadataLoadedWithoutFont -or !$_.nativeErrorsEmpty -or !$_.resourceReloaded -or !$_.freshResourceLoaded -or !$_.recordedFieldsEquivalent -or !$_.passed }).Count -or @($upstream.styleSequenceResults).Count -ne 40 -or @($upstream.styleSequenceResults | Where-Object { !$_.reusedLoaded -or !$_.freshLoaded -or !$_.nativeErrorsEmpty -or !$_.recordedFieldsEquivalent -or !$_.passed }).Count) { throw 'Fresh/resource/cache equivalence did not pass every supported case.' }
+        if (!$upstream.lifetime.passed -or $upstream.lifetime.warmupRounds -ne 1 -or $upstream.lifetime.measuredRounds -ne 3 -or $upstream.lifetime.loadsPerRound -ne 141 -or @($upstream.lifetime.rounds).Count -ne 4 -or $upstream.lifetime.samplingError -ne 0 -or $upstream.lifetime.repeatedGrowth -or $upstream.lifetime.postWarmupNetGrowth -gt 4 -or $upstream.lifetime.cacheStageGrowth -gt 4) { throw 'Bounded resource lifetime did not pass.' }
+        if ($upstream.schemaVersion -ne 1 -or $upstream.nativeLoadCalls -ne ($upstream.resultCount + 3*@($upstream.metadataTransitions).Count + 2*@($upstream.styleSequenceResults).Count)) { throw 'Native call accounting disagrees with the actual result groups.' }
+        function Get-UpstreamSupportedStyles([string]$Name) {
+            if ($Name -ceq '<built-in>') { return @(0,1,2,3) }
+            if ($Name -cnotin $upstreamResourceNames) { throw "Unknown original resource identity: $Name" }
+            if ($Name.EndsWith('.skin7',[StringComparison]::Ordinal)) { return @(2) }
+            return @(0,1,3)
+        }
+        function Get-UpstreamExpectedVersion([string]$Name) {
+            if ($Name -ceq '<built-in>') { return 1 }
+            if ($Name -cin @('Immersive.skin','Immersive.skin7','Metro.skin','Metro.skin7','Midnight.skin7')) { return 3 }
+            return 2
+        }
+        $inventoryIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($item in $upstream.inventory) {
+            if ($item.resource -cnotin $upstreamResourceNames -or !$inventoryIds.Add([string]$item.resource)) { throw 'Original inventory identity is duplicated or unknown.' }
+            $supported=@(Get-UpstreamSupportedStyles $item.resource)
+            $unsupported=@(0..3 | Where-Object { $_ -notin $supported })
+            $variations=if ($item.resource -ceq 'Windows XP Luna.skin') { 3 } else { 0 }
+            if ((@($item.supportedStyles|Sort-Object)-join ',') -cne ($supported-join ',') -or (@($item.notApplicableStyles|Sort-Object)-join ',') -cne ($unsupported-join ',') -or $item.version -ne (Get-UpstreamExpectedVersion $item.resource) -or $item.nativeVariations -ne $variations) { throw 'An original resource was assigned an unsupported layout or version/variation contract.' }
+        }
+        $resultIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($row in $upstream.results) {
+            $supported=@(Get-UpstreamSupportedStyles $row.resource)
+            if ($row.style -notin $supported -or $row.dpi -notin @(96,144,192) -or $row.round -notin @(0,1,2,3) -or $row.version -ne (Get-UpstreamExpectedVersion $row.resource) -or $row.builtIn -ne ($row.resource -ceq '<built-in>')) { throw 'A native resource result has an unsupported identity.' }
+            $builtin=$row.resource -ceq '<built-in>'
+            $expectedResolved=if ($builtin) { if ($row.style -eq 2) { '<StartMenuDLL:SKIN#2>' } else { '<StartMenuDLL:SKIN#1>' } } else { $row.resource }
+            if ($row.resolvedResource -cne $expectedResolved) { throw 'A named result resolved to the wrong partner extension or builtin resource.' }
+            $variant='default'
+            if ($row.variation -ceq 'default') {
+                $expectedId=if ($builtin -and $row.style -eq 2) { 2 } else { 1 }
+                if ($row.resourceId -ne $expectedId) { throw 'Default resource identifier disagrees.' }
+            } else {
+                if ($row.resource -cne 'Windows XP Luna.skin' -or $row.resourceId -notin @(1,2,3) -or [string]::IsNullOrWhiteSpace($row.variation)) { throw 'Unsupported variation was exercised.' }
+                $variant='variation-'+$row.resourceId
+            }
+            $expectedVariations=if ($row.resource -ceq 'Windows XP Luna.skin') { 3 } else { 0 }
+            if ($row.variationCount -ne $expectedVariations -or !$resultIds.Add("$($row.resource)|$($row.style)|$($row.dpi)|$($row.round)|$variant")) { throw 'Native default/variation coverage is duplicated or incomplete.' }
+        }
+        $metadataIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($row in $upstream.metadataTransitions) {
+            if ($row.style -notin @(Get-UpstreamSupportedStyles $row.resource) -or !$metadataIds.Add("$($row.resource)|$($row.style)")) { throw 'Metadata/resource coverage is duplicated or unsupported.' }
+            $route=if ($row.resource -ceq '<built-in>') { 'built-in-reset-and-reload' } else { 'named-resource-cache-key-transition' }
+            if ($row.route -cne $route) { throw 'Builtin reset/reload was mislabelled as a cache operation.' }
+        }
+        $styleIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($row in $upstream.styleSequenceResults) {
+            if ($row.resource -cne '<built-in>' -and ($row.resource -cnotin $upstreamResourceNames -or !$row.resource.EndsWith('.skin',[StringComparison]::Ordinal))) { throw 'Unsupported style-sequence resource.' }
+            $edge="$($row.fromStyle)|$($row.style)"
+            if ($edge -cnotin @('-1|0','0|1','1|3','3|0') -or !$styleIds.Add("$($row.resource)|$edge")) { throw 'Style-sequence coverage is duplicated or unsupported.' }
+            $route=if ($row.resource -ceq '<built-in>') { 'built-in-reset-and-reload' } else { 'named-resource-cache-key-transition' }
+            if ($row.route -cne $route) { throw 'Builtin style reset/reload was mislabelled.' }
+        }
+        $roundIds=[Collections.Generic.HashSet[int]]::new()
+        $previousGdi=$null
+        foreach ($round in $upstream.lifetime.rounds) {
+            if ($round.round -notin @(0,1,2,3) -or !$roundIds.Add([int]$round.round) -or $round.round -ne ($roundIds.Count - 1) -or $round.loads -ne 141 -or $round.failures -ne 0 -or $round.warmup -ne ($round.round -eq 0) -or $round.gdiObjects -lt 0) { throw 'Native lifetime rounds are incomplete or inconsistent.' }
+            if ($null -ne $previousGdi -and $round.delta -ne ($round.gdiObjects-$previousGdi)) { throw 'Native lifetime delta arithmetic disagrees.' }
+            $previousGdi=$round.gdiObjects
+        }
+        if ($upstream.lifetime.postWarmupNetGrowth -ne ($upstream.lifetime.rounds[3].gdiObjects-$upstream.lifetime.rounds[0].gdiObjects) -or $upstream.lifetime.cacheStageGrowth -ne ($upstream.lifetime.gdiAfterProbe-$upstream.lifetime.rounds[3].gdiObjects)) { throw 'Native lifetime totals disagree.' }
     }
     Invoke-QualificationGate -Name 'captures' -Body {
         $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
@@ -473,6 +540,7 @@ try {
         nativeSkinCacheTransitionsPassed=$qualification.gates.skins
         nativeInvalidMaskRecoveryPassed=$qualification.gates.skins
         nativeSplitAtlasStatesPassed=$qualification.gates.skins
+        nativeUpstreamSkinCompatibilityPassed=$qualification.gates.skins
         nativeCaptureMatrixPassed=$qualification.gates.captures
         nativeExplorerRecoveryPassed=$qualification.gates.explorer
         nativeExplorerScenarios=$qualification.explorerScenarios

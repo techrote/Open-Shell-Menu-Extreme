@@ -116,6 +116,9 @@
     <ClInclude Include="SettingsUI.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="ExtremeUpstreamSkinProbe.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="SkinManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>

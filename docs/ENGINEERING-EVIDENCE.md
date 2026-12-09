@@ -50,6 +50,30 @@ An earlier Enter witness, [run 48195417344](https://github.com/techrote/Open-She
 
 The first expanded capture run, [48192951233](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48192951233), passed 26 of 28 images and correctly failed its final gate while preserving successful search, preset and skin results. Investigation of those adverse cascade images led to the direct-action context diagnosis. The capture route uses ordinary native focus and forward-key navigation; a separate direct-action regression exercises COM behavior.
 
+## Retained upstream resource compatibility
+
+The existing 480 positive skin contracts, 1,344 repeated loads, 54 cache cases, 64 malformed-mask attempts and 252 split-atlas cases exercise the Extreme resources. They did not establish retained upstream/default coverage. The additional witness addresses that shared-loader preservation question without changing the loader, renderer or skin assets.
+
+The product baseline is [2304b86b70465c832a708cf37615c9d6fa5c0209](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/2304b86b70465c832a708cf37615c9d6fa5c0209), tree `190d87f97590cc6b483cc0ae3f8ef63762b2c260`. Diagnostic source [ec0b582bbf1a573ea815902b32590935c8775b9c](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/ec0b582bbf1a573ea815902b32590935c8775b9c), tree `13ec3f2a8536b5f9fa80d65bf9eede13c6f93827`, passed [run 48219781236](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48219781236), job **148016754740**. Its [JSON/TXT evidence artifact 16244378264](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48219781236/artifacts/16244378264) is **14,931 bytes**, with outer ZIP SHA-256 `d4333c3b5bcaa91b6851ac0c37c681c69ea448902637c7d82c26d59d48136328`.
+
+The [exact retained inventory and layout mapping](extreme-appearance.md#retained-upstream-resource-coverage) contains nine .skin files supporting Classic one column, Classic two columns and All Programs, and seven .skin7 files supporting Windows 7 style: **34 disk-file/layout pairs**. The built-in default contributes **four separate contexts**, using SKIN resource 1 for Classic/All Programs and resource 2 for Windows 7. The 30 other disk-file/layout combinations are explicitly inapplicable and were not attempted. Native versions match the sources: 2 or 3 for the files and the implicit version 1 for the built-in default. Luna's three native variations are Blue, Olive green and Silver.
+
+| Native exercise | Observed passing coverage |
+|---|---|
+| Four resource rounds at 96, 144 and 192 DPI | 564 rows: 408 disk defaults, 108 explicit Luna variations and 48 built-in defaults |
+| Metadata, reused full load and fresh full load | 38 cases × 3 calls = 114; 34 disk cases plus four explicitly reset/reloaded built-in controls |
+| Classic one column → Classic two columns → All Programs → Classic one column | 40 recorded rows × 2 calls = 80 across nine classic files and the built-in default; includes ten initial baseline rows and 30 style changes |
+| Total native loader calls | 758, with no reported failures |
+| GDI objects after the warmup and three measured resource rounds | 83 / 83 / 83 / 83; measured deltas 0 / 0 / 0; cache-stage growth 0; after closing managers 43; sampling errors 0 |
+
+The checks require the intended resolved resource, expected native version/variation metadata, immediate empty loader error, relevant font/type/DPI fields and valid optional bitmap extents. All Programs uses submenu fields rather than requiring main-menu resources. Reused and fresh loads are compared through recorded semantic fields, not raw GDI handle identity. Built-in controls explicitly reset and reload; they are not claimed as cache hits.
+
+The receipt proves byte-identical SkinManager and SettingsParser sources between product and diagnostic, all 16 compiled original skin files reused from the delivered 2304 evaluator, and matching built-in SKIN 1/2 text bytes. The observer rebuilt StartMenuDLL: **this is diagnostic execution over unchanged product loading code and delivered resource bytes, not execution of the delivered DLL binary**. The delivered package was not modified, no installer or shell registration ran, the owned session was removed, and no diagnostic binary was uploaded. Retaining this observer in the main skin gate is additive; a subsequent evaluator still requires its own matching native report. This checkpoint does not retrospectively add upstream coverage to the original 2304 main probe.
+
+This is bounded resource loading and recorded fresh/reused equivalence. It does not establish full visual appearance, every option or combination, physical monitor-DPI behavior, installed shell lifecycle or arbitrary third-party skin compatibility.
+
+**Preventive workflow cleanup:** the earlier 56063 diagnostic run **48219632393** was cancelled and artifact **16243669411** removed because build binlogs could inherit a temporary job token. No payload was inspected, and no secret disclosure was established. The corrected run clears the token environment before MSBuild and uploads JSON/TXT reports only. [Cleanup run 48220072246](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48220072246) passed, and the removed artifact was confirmed absent. The corrected run and artifact above are the retained evidence.
+
 ## Responsive workbench and split-control evidence
 
 [Source 97850abd358cc3a02e584d26d0f41f262a50e2fe, run 48203546622](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48203546622) passed all seven cumulative suites and retained 36 actual native images. Four real client viewports (900×560, 900×260, 600×380 and 360×300 pixels at actual runner 96 DPI) exercised three/two/one-column reflow. All 56 actual-focus checks and 52 posted Tab transitions passed; children retired cleanly and fixture values restored. These are resizing observations, not monitor-DPI transitions.
