@@ -73,11 +73,11 @@ the root UI context and returned 0x8001010E (RPC_E_WRONG_THREAD). All three
 fresh-process posted-forward controls created proxies in the UI context and
 exposed 15 real children. This ruled out missing fixtures and failed creation.
 
-The correction captures the root UI IContextCallback, gives each submenu a
-strong reference, and initializes accessibility in that context. Default actions
-remain immediate; the requested native item and original popup-start timing
-remain intact. No row index, hash or synthetic key is queued into the product
-action path. The reference does not retain a parent window.
+The first candidate captured the root UI IContextCallback, gave each submenu a
+strong reference, and initialized accessibility in that context. Default actions
+remained immediate; the requested native item and original popup-start timing
+remained intact. No row index, hash or synthetic key was queued into the product
+action path. The reference did not retain a parent window.
 
 Microsoft documents [ContextCallback](https://learn.microsoft.com/en-us/windows/win32/api/ctxtcall/nf-ctxtcall-icontextcallback-contextcallback)
 as a way to enter a captured context. Its
@@ -106,13 +106,67 @@ and checked retired clients while both parents stayed live.
 | [7e7782aa / 48198150148](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48198150148) | All six passed; old clients disconnected and native children retired | Six of 30 diagnostic proxy-access calls returned RPC_E_WRONG_THREAD during synchronous destruction; all context-disconnect calls themselves returned S_OK |
 | [66f676dd / 48198155384](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48198155384) | All six passed; held clients returned RPC_E_DISCONNECTED before and after reopening | All 30 proxy-access/disconnect observations succeeded in their owning UI context |
 
-The second correction returns to the retained UI context to disconnect and
-release the proxy. The observed gap was context ownership; the first candidate
-did not visibly fail to close the menus. Passing and adverse reports preserve
-that distinction.
+The second candidate returned to the retained UI context to disconnect and
+release the proxy. The observed gap was context ownership; the initialization-only
+candidate did not visibly fail to close the menus. Passing and adverse reports
+preserve that distinction.
+
+### Selected correction: resolve a local proxy through the GIT
+
+Review identified a further ownership cost in the second candidate: an extra
+outer context callback could fail before the stored proxy was released. The
+selected implementation avoids retaining that context-bound proxy. It uses the
+standard COM Global Interface Table (GIT), registers the successfully unmarshaled
+interface, and stores a DWORD cookie. Each WM_GETOBJECT obtains a local
+IAccessible valid for the current context and releases it in that context.
+
+Destruction clears the owned cookie before popup-end notification, so reentrant
+WM_GETOBJECT cannot resolve a dying menu. It then performs the existing private
+context disconnect and revokes the registration. Get and Revoke are serialized
+by the menu's UI message thread. No additional root-UI callback, queued item
+action, parent-window ownership or concurrency framework is needed.
+
+The same six held-sibling scenarios ran against isolated source
+[e1677392](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/e1677392edc8932369a29ff0bfe81739a58586b6).
+[Run 48201351615](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48201351615)
+passed, and retained its
+[native report and API observations](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48201351615/artifacts/16236496578).
+The only harness cleanup change added the missing shared-root registry snapshot;
+all six interaction and held-interface assertions remained the same.
+
+| GIT observation | Result |
+| --- | --- |
+| Registration | 30 calls succeeded |
+| WM_GETOBJECT lookup and local interface call | 30 succeeded |
+| Pre-destruction lookup and local interface call | 30 succeeded |
+| Private-context disconnect | 30 succeeded |
+| Registration revocation | 30 succeeded |
+| Lookup after revocation | All 30 returned E_INVALIDARG |
+| Synchronous teardown in a different COM context on the same UI thread | Six succeeded |
+| External held-client suite | All six passed; live parents retained, old proxies disconnected and children retired cleanly |
+| Fixture recovery | All four named menu/shared registry key values restored |
+
+Microsoft's [IGlobalInterfaceTable remarks](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nn-objidl-iglobalinterfacetable)
+explicitly cover context-specific interfaces, as well as apartment-specific
+ones. The standard table is a
+[thread-safe process-wide implementation](https://learn.microsoft.com/en-us/windows/win32/com/creating-the-global-interface-table).
+[Registration](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-iglobalinterfacetable-registerinterfaceinglobal)
+accepts a proxy, uses zero as an invalid cookie and requires the registering
+apartment to remain alive until revocation; the menu's UI STA satisfies that
+lifetime. [Lookup](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-iglobalinterfacetable-getinterfacefromglobal)
+returns a caller-owned reference and requires Get/Revoke coordination.
+[Revocation](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-iglobalinterfacetable-revokeinterfacefromglobal)
+may occur from any apartment. Raymond Chen's
+[context-callback failure analysis](https://devblogs.microsoft.com/oldnewthing/20260731-00/?p=112578)
+and [GIT follow-up](https://devblogs.microsoft.com/oldnewthing/20260803-00/?p=112582)
+explain the additional lifetime failure that this selection avoids.
+
+The GIT methods have a Windows 2000 API floor, so this change does not introduce
+the Windows 8.1 minimum of RoGetAgileReference. This is an API compatibility
+observation, not a claim that this evaluator was run on older Windows releases.
 
 Diagnostic window properties, trace-file writers and witness workflows remain
-on isolated branches. The clean product delta contains the context ownership
+on isolated branches. The clean product delta contains the GIT ownership
 change and additive native regression. A clean cumulative build must pass the
 full source/package/UI gates before its evaluator is distributed.
 
@@ -128,10 +182,15 @@ The portable search contract separately compares upstream tokenizer and Windows
 NLS matching behaviour. Its Linux fallback is ASCII-only. Catalogue checks count
 tokenization work and do not establish user-visible latency.
 
-The correction preserves upstream callback failure policy and the infinite
-context-disconnect wait. The native witnesses cover successful callbacks and
-both observed teardown paths; they do not inject COM infrastructure failures
-or qualify recovery from a hung accessibility client.
+The correction preserves the existing private-context callback failure policy
+and infinite context-disconnect wait. Setup publishes no usable cookie when
+table creation, unmarshaling or registration fails; a partial nonzero cookie is
+revoked and the private context is disconnected. Lookup failure returns no
+custom provider for that request. Normal retirement clears ownership before
+notification and revokes once. These are reviewed error paths; the native
+witness does not inject COM infrastructure failures or qualify recovery from a
+hung accessibility client. The extra outer callback and permanently retained
+context-bound proxy have been removed.
 
 Physical qualification includes keyboard, mouse and touch navigation; Narrator
 and NVDA; translated/RTL menus; mixed-DPI monitors; real indexed and slow

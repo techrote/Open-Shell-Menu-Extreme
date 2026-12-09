@@ -115,8 +115,9 @@ parent's accessibility COM context. The old client must return
 `RPC_E_DISCONNECTED` while both parent menus and the new leaf remain usable.
 The retired client must stay disconnected after a replacement window is created.
 A final native leaf-close action also exercises normal posted-window teardown.
-Each complete child process must retire cleanly; fixture values are restored
-through the same shared helper used by search and preset tests.
+Each complete child process must retire cleanly; fixture values in the four
+menu/shared root and Settings keys are restored through the same shared helper
+used by search and preset tests.
 
 Count evidence only when the source matches, all six scenarios pass, the failures
 array is empty and `fixtureValuesRestored` is true. The automated fixture uses

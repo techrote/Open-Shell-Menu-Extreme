@@ -755,6 +755,7 @@ CMenuContainer::CMenuContainer( CMenuContainer *pParent, int index, int options,
 	m_DropTargetIndex=-1;
 	m_PanPosY=m_Overpan=m_PointerId=0;
 	m_InputCookie=0;
+	m_AccessibleCookie=0;
 	m_ScrollTheme=NULL;
 
 	CoCreateInstance(CLSID_DragDropHelper,NULL,CLSCTX_INPROC_SERVER,IID_IDropTargetHelper,(void**)&m_pDropTargetHelper);
@@ -4469,21 +4470,35 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	if (m_Options&CONTAINER_SEARCH)
 		s_SearchMenu=m_hWnd;
 	s_HotPos=GetMessagePos();
-	m_pAccessible=NULL;
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		// An MSAA default action can create a submenu inside its parent's
-		// disconnectable COM context. Marshal the stored proxy in the root UI
-		// context, where normal WM_GETOBJECT dispatch uses it.
-		if (m_pParent)
-			m_pAccessibleUiContext=m_pParent->m_pAccessibleUiContext;
-		else
-			CoGetObjectContext(IID_IContextCallback,(void**)&m_pAccessibleUiContext);
-		if (m_pAccessibleUiContext)
+		// A submenu can be created inside its parent's MSAA COM context.
+		// Keep a GIT cookie, and obtain a proxy for each calling context.
+		HRESULT hr=m_pAccessibleTable.CoCreateInstance(CLSID_StdGlobalInterfaceTable);
+		if (SUCCEEDED(hr))
+			hr=m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+		if (SUCCEEDED(hr))
 		{
+			CreateAccessibleData createData={this};
 			ComCallData callData={};
-			callData.pUserDefined=this;
-			m_pAccessibleUiContext->ContextCallback(InitializeAccessible,&callData,IID_IAccessible,4,NULL);
+			callData.pUserDefined=&createData;
+			CComPtr<IAccessible> pAccessible;
+			hr=m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+			if (SUCCEEDED(hr))
+				hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pAccessible);
+			if (SUCCEEDED(hr))
+				hr=m_pAccessibleTable->RegisterInterfaceInGlobal(pAccessible,IID_IAccessible,&m_AccessibleCookie);
+		}
+		if (FAILED(hr))
+		{
+			// A failed initialization must publish no cookie or live owner.
+			if (m_AccessibleCookie)
+				m_pAccessibleTable->RevokeInterfaceFromGlobal(m_AccessibleCookie);
+			m_AccessibleCookie=0;
+			if (m_pAccessibleContext)
+				m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+			m_pAccessibleContext=NULL;
+			m_pAccessibleTable=NULL;
 		}
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 	}
@@ -4495,22 +4510,6 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	return 0;
 }
 
-HRESULT __stdcall CMenuContainer::InitializeAccessible( ComCallData *pData )
-{
-	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
-	HRESULT hr=pMenu->m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
-	if (FAILED(hr)) return hr;
-	CreateAccessibleData createData={pMenu};
-	ComCallData callData={};
-	callData.pUserDefined=&createData;
-	hr=pMenu->m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
-	if (SUCCEEDED(hr))
-		hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pMenu->m_pAccessible);
-	if (FAILED(hr))
-		pMenu->m_pAccessibleContext=NULL;
-	return hr;
-}
-
 HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 {
 	CreateAccessibleData *pCreateData=(CreateAccessibleData*)pData->pUserDefined;
@@ -4520,15 +4519,6 @@ HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 	{
 		pAccessible->Reset();
 	}
-	return hr;
-}
-
-HRESULT __stdcall CMenuContainer::ReleaseAccessibleInUi( ComCallData *pData )
-{
-	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
-	HRESULT hr=pMenu->m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
-	pMenu->m_pAccessibleContext=NULL;
-	pMenu->m_pAccessible=NULL;
 	return hr;
 }
 
@@ -6221,16 +6211,18 @@ LRESULT CMenuContainer::OnChar( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& b
 LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
 	LOG_MENU(LOG_OPEN,L"Close Menu, ptr=%p",this);
-	if (m_pAccessible)
+	if (m_AccessibleCookie)
 	{
+		// UI message dispatch serializes cookie use. Invalidate before the
+		// event/callback so reentrant WM_GETOBJECT cannot resolve this menu.
+		DWORD cookie=m_AccessibleCookie;
+		m_AccessibleCookie=0;
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
-		// Opening a sibling via MSAA can destroy this popup synchronously
-		// inside the parent's COM context. Retire our proxy in its UI context.
-		ComCallData callData={};
-		callData.pUserDefined=this;
-		m_pAccessibleUiContext->ContextCallback(ReleaseAccessibleInUi,&callData,IID_IAccessible,4,NULL);
+		m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+		m_pAccessibleTable->RevokeInterfaceFromGlobal(cookie);
+		m_pAccessibleContext=NULL;
+		m_pAccessibleTable=NULL;
 	}
-	m_pAccessibleUiContext=NULL;
 	if (m_pDropTargetHelper && m_pDragObject)
 	{
 		m_pDropTargetHelper->DragLeave();
@@ -7332,15 +7324,14 @@ void CMenuContainer::RemoveMFUShortcut( unsigned int hash, bool bAppId )
 
 LRESULT CMenuContainer::OnGetAccObject( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
-	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_pAccessible)
+	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_AccessibleCookie)
 	{
-		return LresultFromObject(IID_IAccessible,wParam,m_pAccessible);
+		CComPtr<IAccessible> pAccessible;
+		if (SUCCEEDED(m_pAccessibleTable->GetInterfaceFromGlobal(m_AccessibleCookie,IID_IAccessible,(void**)&pAccessible)))
+			return LresultFromObject(IID_IAccessible,wParam,pAccessible);
 	}
-	else
-	{
-		bHandled=FALSE;
-		return 0;
-	}
+	bHandled=FALSE;
+	return 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
