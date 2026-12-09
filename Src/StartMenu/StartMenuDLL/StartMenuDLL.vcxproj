@@ -71,6 +71,8 @@
     <ClCompile Include="Accessibility.cpp" />
     <ClCompile Include="StartButton.cpp" />
     <ClCompile Include="StartMenuDLL.cpp" />
+    <!-- UXUI-Extreme: opt-in native skin qualification export. -->
+    <ClCompile Include="ExtremeSkinProbe.cpp" />
     <ClCompile Include="CustomMenu.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="DragDrop.cpp" />
@@ -105,8 +107,14 @@
     <ClInclude Include="ProgramsTree.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SearchManager.h" />
+    <!-- UXUI-Extreme: additive search and settings helpers. -->
+    <ClInclude Include="ExtremeSearch.h" />
+    <ClInclude Include="ExtremeMenuResources.h" />
+    <ClInclude Include="ExtremeMenuPresets.h" />
+    <ClInclude Include="ExtremeMenuPresetsUI.h" />
     <ClInclude Include="SettingsUI.h" />
     <ClInclude Include="SkinManager.h" />
+    <ClInclude Include="ExtremeUpstreamSkinProbe.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="TouchHelper.h" />
@@ -136,6 +144,7 @@
     <ResourceCompile Include="StartMenuDLL.rc" />
   </ItemGroup>
   <ItemGroup>
+    <Text Include="ExtremeMenuSettings.rc2" />
     <Text Include="SkinDescription.txt" />
     <Text Include="SkinDescription7.txt" />
   </ItemGroup>

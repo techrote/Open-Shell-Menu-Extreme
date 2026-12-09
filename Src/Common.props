@@ -29,7 +29,8 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <AdditionalIncludeDirectories Condition="'$(ConfigurationType)'!='StaticLibrary'">$(MSBuildThisFileDirectory)Lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- UXUI-Extreme: offline fork policy also ignores legacy enabled updater settings. -->
+      <PreprocessorDefinitions>OPEN_SHELL_EXTREME_OFFLINE=1;WIN32;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -92,6 +93,13 @@
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Setup'">
     <ClCompile>
       <PreprocessorDefinitions>BUILD_SETUP;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!-- UXUI-Extreme: bind evaluator evidence and native probes to the exact build source. -->
+  <ItemDefinitionGroup Condition="'$(ExtremeSourceCommit)'!=''">
+    <ClCompile>
+      <PreprocessorDefinitions>EXTREME_SOURCE_COMMIT=$(ExtremeSourceCommit);%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
 

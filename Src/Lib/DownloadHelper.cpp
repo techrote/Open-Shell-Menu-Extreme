@@ -157,6 +157,12 @@ enum TDownloadResult
 // filename - returns the name of the downloaded file
 static TDownloadResult DownloadFile( const wchar_t *url, std::vector<char> &buf, CString *pFilename, bool bAcceptCached, CProgressDlg *pProgress, TSettingsComponent component )
 {
+#ifdef OPEN_SHELL_EXTREME_OFFLINE
+	// UXUI-Extreme: no updater HTTP transport, including direct legacy callers.
+	buf.clear();
+	if (pFilename) pFilename->Empty();
+	return DOWNLOAD_INTERNET;
+#else
 	const wchar_t *compName=L"Open-Shell";
 	switch (component)
 	{
@@ -280,6 +286,7 @@ static TDownloadResult DownloadFile( const wchar_t *url, std::vector<char> &buf,
 
 	InternetCloseHandle(hInternet);
 	return res;
+#endif
 }
 
 static int SaveFile( const wchar_t *fname, const std::vector<char> &buf )
@@ -386,6 +393,11 @@ static DWORD WINAPI ThreadVersionCheck( void *param )
 
 DWORD CheckForNewVersion( HWND owner, TSettingsComponent component, TVersionCheck check, tNewVersionCallback callback )
 {
+#ifdef OPEN_SHELL_EXTREME_OFFLINE
+	// UXUI-Extreme: do not consult or mutate old updater settings, spawn a worker,
+	// contact upstream, or invoke callbacks in this personal offline fork.
+	return 0;
+#else
 	if (g_bCheckingVersion) return 0;
 
 	if (check==CHECK_UPDATE)
@@ -490,6 +502,7 @@ DWORD CheckForNewVersion( HWND owner, TSettingsComponent component, TVersionChec
 		CloseHandle(hThread);
 		return hThread!=NULL?1:0;
 	}
+#endif
 }
 
 static CString LoadStringEx( HMODULE hModule, int stringId, int langId )

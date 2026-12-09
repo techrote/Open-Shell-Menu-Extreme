@@ -10,6 +10,8 @@
 #include "dllmain.h"
 #include "ShareOverlay.h"
 #include "SettingsUI.h"
+// UXUI-Extreme: evaluator loads the existing settings UI without COM registration.
+#include "ExtremeEvaluation.h"
 #include "Settings.h"
 #include "Translations.h"
 #include "ResourceHelper.h"
@@ -132,6 +134,7 @@ extern "C" BOOL WINAPI DllMain( HINSTANCE hInstance, DWORD dwReason, LPVOID lpRe
 {
 	if (dwReason==DLL_PROCESS_ATTACH)
 	{
+		if (!ExtremeEvaluation::CanLoadModule(hInstance)) return FALSE;
 		g_Instance=hInstance;
 		g_TlsIndex=TlsAlloc();
 		if (g_TlsIndex==TLS_OUT_OF_INDEXES) 
@@ -178,7 +181,9 @@ extern "C" BOOL WINAPI DllMain( HINSTANCE hInstance, DWORD dwReason, LPVOID lpRe
 		}
 
 		settings[SETTING_FILE_EXPLORER].LoadValue(regSettings,regSettingsUser,regPolicy,regPolicyUser);
-		if (_wcsicmp(exe,L"regsvr32.exe")!=0 && _wcsicmp(exe,L"msiexec.exe")!=0 && _wcsicmp(exe,L"ClassicExplorerSettings.exe")!=0 && !g_bExplorerExe)
+		if (_wcsicmp(exe,L"regsvr32.exe")!=0 && _wcsicmp(exe,L"msiexec.exe")!=0 && _wcsicmp(exe,L"ClassicExplorerSettings.exe")!=0 && !g_bExplorerExe
+			// UXUI-Extreme: the isolated settings host is not an Explorer injection target.
+			&& !(ExtremeEvaluation::IsEvaluatorPackage(hInstance) && ExtremeEvaluation::IsAuthorizedChildEnvironment() && _wcsicmp(exe,L"ExtremeEvaluator.exe")==0))
 		{
 			// some arbitrary app
 			settings[SETTING_SHARE_OVERLAY].LoadValue(regSettings,regSettingsUser,regPolicy,regPolicyUser);

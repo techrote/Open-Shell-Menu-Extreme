@@ -9,6 +9,8 @@
 #include "StringUtils.h"
 #include "ResourceHelper.h"
 #include "..\StartMenuDLL\LogManager.h"
+// UXUI-Extreme: reject marked evaluator loading before the settings thread starts.
+#include "ExtremeEvaluation.h"
 
 CStartMenuHelperModule _AtlModule;
 
@@ -107,6 +109,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpRes
 {
 	if (dwReason==DLL_PROCESS_ATTACH)
 	{
+		if (!ExtremeEvaluation::CanLoadModule(hInstance)) return FALSE;
 		LogToFile(STARTUP_LOG,L"StartMenuHelper: DLL_PROCESS_ATTACH");
 		g_Instance=hInstance;
 		g_DllInitThread=CreateThread(NULL,0,DllInitThread,NULL,0,NULL);

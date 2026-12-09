@@ -118,6 +118,10 @@ HRESULT STDMETHODCALLTYPE CMenuAccessible::get_accState( VARIANT varChild, VARIA
 		}
 		if (item.id==MENU_SEPARATOR)
 			flags=0;
+		else if (item.id==MENU_EMPTY || item.id==MENU_EMPTY_TOP)
+			// UXUI-Extreme: placeholders have no executable default action.
+			// Retain upstream focus/context/drop behaviour, report its unavailable action.
+			flags|=STATE_SYSTEM_UNAVAILABLE;
 		RECT rc;
 		if (!m_pOwner->GetItemRect(index,rc))
 			flags|=STATE_SYSTEM_INVISIBLE;

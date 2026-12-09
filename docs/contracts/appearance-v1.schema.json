@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UXUI Extreme Appearance v1 (proposed data contract)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "name",
+    "family",
+    "colorway",
+    "colors",
+    "typography",
+    "density",
+    "borderWeight",
+    "texture",
+    "gradients"
+  ],
+  "properties": {
+    "format": {
+      "const": "uxui-extreme-appearance"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\u0000-\\u001F]+$"
+    },
+    "family": {
+      "enum": [
+        "workshop",
+        "foundry",
+        "slate"
+      ]
+    },
+    "colorway": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "surface",
+        "secondary",
+        "text",
+        "muted",
+        "accent",
+        "accentText",
+        "border",
+        "newSurface"
+      ],
+      "properties": {
+        "surface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "secondary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "muted": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "accentText": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "border": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "newSurface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "menuFamily",
+        "menuSizePt"
+      ],
+      "properties": {
+        "menuFamily": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^\\u0000-\\u001F\",;\\\\/]+$"
+        },
+        "menuSizePt": {
+          "enum": [
+            9,
+            10,
+            12
+          ]
+        }
+      }
+    },
+    "density": {
+      "enum": [
+        "compact",
+        "comfortable",
+        "touch"
+      ]
+    },
+    "borderWeight": {
+      "enum": [
+        "thin",
+        "heavy"
+      ]
+    },
+    "texture": {
+      "enum": [
+        "none",
+        "woven",
+        "brushed",
+        "grain"
+      ]
+    },
+    "gradients": {
+      "type": "boolean"
+    },
+    "extensions": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ],
+        "maxLength": 256,
+        "minimum": -1000000000000,
+        "maximum": 1000000000000
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9.-]{0,63}$"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "workshop"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "cobalt",
+              "olive",
+              "oxblood"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "woven"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "foundry"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "copper",
+              "patina",
+              "graphite"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "brushed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "family": {
+            "const": "slate"
+          }
+        },
+        "required": [
+          "family"
+        ]
+      },
+      "then": {
+        "properties": {
+          "colorway": {
+            "enum": [
+              "blue",
+              "stone",
+              "dusk"
+            ]
+          },
+          "texture": {
+            "enum": [
+              "none",
+              "grain"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

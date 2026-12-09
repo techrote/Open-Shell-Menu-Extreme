@@ -6,6 +6,9 @@
 
 #include "stdafx.h"
 #include "StartMenuDLL.h"
+// UXUI-Extreme: package guard precedes settings migration and initialization.
+#include "ExtremeEvaluation.h"
+#include "ExtremeMenuResources.h"
 #include "Settings.h"
 #include "Translations.h"
 #include "ResourceHelper.h"
@@ -40,6 +43,8 @@ static int g_LoadDialogs[]=
 	IDD_CUSTOMMENU,0x04000000,
 	IDD_CUSTOMMENU7,0x04000000,
 	IDD_STYLESETTINGS,0x04000000,
+	// UXUI-Extreme: the settings host preloads all panel templates before creation.
+	IDD_EXTREME_WORKSPACE,0x04000000,
 	IDD_CUSTOMLIST,0x04000000,
 	IDD_PROGRESS,0x04000004,
 	0
@@ -82,6 +87,7 @@ extern "C" BOOL WINAPI DllMain( HINSTANCE hInstance, DWORD dwReason, LPVOID lpRe
 {
 	if (dwReason==DLL_PROCESS_ATTACH)
 	{
+		if (!ExtremeEvaluation::CanLoadModule(hInstance)) return FALSE;
 		LogToFile(STARTUP_LOG,L"StartMenu DLL: DLL_PROCESS_ATTACH");
 		g_Instance=hInstance;
 		g_DllInitThread=CreateThread(NULL,0,DllInitThread,NULL,0,NULL);
