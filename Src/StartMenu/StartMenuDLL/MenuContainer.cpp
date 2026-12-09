@@ -4431,6 +4431,23 @@ void CMenuContainer::UpdateScroll( const POINT *pt, bool bTouch )
 	}
 }
 
+// Isolated diagnostic branch only: numeric observations for the owned native
+// evaluator. These properties do not change menu actions or COM ownership.
+static ULONG_PTR g_ExtremeWitnessRootContext=0;
+static void ExtremeWitnessHr( HWND window, const wchar_t *name, HRESULT value )
+{
+	SetPropW(window,name,reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(static_cast<DWORD>(value))+1));
+}
+static void ExtremeWitnessContext( HWND window, const wchar_t *name, bool first=false )
+{
+	ULONG_PTR token=0;
+	HRESULT hr=CoGetContextToken(&token);
+	if (SUCCEEDED(hr) && first && !g_ExtremeWitnessRootContext)
+		g_ExtremeWitnessRootContext=token;
+	SetPropW(window,name,reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(
+		FAILED(hr)?3:(token==g_ExtremeWitnessRootContext?1:2))));
+}
+
 LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
 	MenuSkin::TOpacity opacity=(m_bSubMenu?s_Skin.Submenu_opacity:s_Skin.Main_opacity);
@@ -4470,16 +4487,23 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 		s_SearchMenu=m_hWnd;
 	s_HotPos=GetMessagePos();
 	m_pAccessible=NULL;
+	ExtremeWitnessContext(m_hWnd,L"ExtremeWitness.CreateContext",!m_bSubMenu);
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		if (SUCCEEDED(m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher)))
+		HRESULT contextHr=m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CreateSwitcher",contextHr);
+		if (SUCCEEDED(contextHr))
 		{
 			CreateAccessibleData createData={this};
 			ComCallData callData={};
 			callData.pUserDefined=&createData;
-			if (SUCCEEDED(m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL)))
+			HRESULT callbackHr=m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+			ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CreateCallback",callbackHr);
+			if (SUCCEEDED(callbackHr))
 			{
-				if (FAILED(CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&m_pAccessible)))
+				HRESULT unmarshalHr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&m_pAccessible);
+				ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.Unmarshal",unmarshalHr);
+				if (FAILED(unmarshalHr))
 				{
 					m_pAccessibleContext=NULL;
 				}
@@ -4489,6 +4513,7 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 				m_pAccessibleContext=NULL;
 			}
 		}
+		SetPropW(m_hWnd,L"ExtremeWitness.HasAccessible",reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(m_pAccessible?2:1)));
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 	}
 	m_pDropTargetProxy=new CDropTargetProxy(this);
@@ -4504,6 +4529,8 @@ HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 	CreateAccessibleData *pCreateData=(CreateAccessibleData*)pData->pUserDefined;
 	CComPtr<CMenuAccessible> pAccessible=new CMenuAccessible(pCreateData->pMenu);
 	HRESULT hr=CoMarshalInterThreadInterfaceInStream(IID_IAccessible,pAccessible,&pCreateData->pStream);
+	ExtremeWitnessContext(pCreateData->pMenu->m_hWnd,L"ExtremeWitness.CallbackContext");
+	ExtremeWitnessHr(pCreateData->pMenu->m_hWnd,L"ExtremeWitness.Marshal",hr);
 	if (FAILED(hr))
 	{
 		pAccessible->Reset();
@@ -7310,7 +7337,10 @@ LRESULT CMenuContainer::OnGetAccObject( UINT uMsg, WPARAM wParam, LPARAM lParam,
 {
 	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_pAccessible)
 	{
-		return LresultFromObject(IID_IAccessible,wParam,m_pAccessible);
+		ExtremeWitnessContext(m_hWnd,L"ExtremeWitness.GetObjectContext");
+		LRESULT result=LresultFromObject(IID_IAccessible,wParam,m_pAccessible);
+		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.GetObjectResult",static_cast<HRESULT>(result));
+		return result;
 	}
 	else
 	{

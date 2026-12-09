@@ -1,61 +1,77 @@
-# UXUI-Extreme: unsigned, non-publishing qualification only. No shell is installed.
-name: Extreme Windows qualification
+# Isolated native COM-context diagnostic. Never merge this branch or workflow.
+name: MSAA context diagnostic
 
 on:
-  pull_request:
-    branches: [master]
   push:
-    branches: [master]
+    branches: [renaissance/witness-msaa-context-001]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: extreme-windows-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  native:
-    name: Build and capture native evaluator
+  witness:
+    name: Observe direct default action and native keyboard submenu
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
-      - name: Checkout exact proposed source
+      - name: Checkout exact diagnostic source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Build without registering shell components
-        id: build
+      - name: Build source-matched disposable diagnostic
         shell: pwsh
         run: ./tools/windows/Build-Evaluator.ps1
-      - name: Capture actual native UI and verify isolation
-        id: captures
+      - name: Observe actual native MSAA paths
         shell: pwsh
         run: |
-          ./tools/windows/Capture-Evaluator.ps1 -PackageRoot ./artifacts/evaluator -OutputRoot ./artifacts/ui-captures -ExpectedSource ((git rev-parse HEAD).Trim())
-      - name: Upload source-matched Windows Sandbox evaluator
-        if: always() && steps.build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Open-Shell-Extreme-Evaluator-x64-${{ github.event.pull_request.head.sha || github.sha }}
-          path: artifacts/evaluator-zip/*
-          if-no-files-found: error
-          retention-days: 60
-      - name: Retain actual UI captures and adverse reports
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'MSAA diagnosis is restricted to a disposable GitHub-hosted Windows runner.'
+          }
+          $source = (git rev-parse HEAD).Trim()
+          $package = (Resolve-Path -LiteralPath ./artifacts/evaluator).Path
+          $manifest = & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $source
+          New-Item -ItemType Directory -Force -Path ./artifacts/msaa-context | Out-Null
+          $output = (Resolve-Path -LiteralPath ./artifacts/msaa-context).Path
+          $reportPath = Join-Path $output 'msaa-context.json'
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
+          $psi.Arguments = '--msaa-context-witness "' + $reportPath + '"'
+          $psi.WorkingDirectory = $package
+          $psi.UseShellExecute = $false
+          $nativeExit = $null
+          $process = [Diagnostics.Process]::Start($psi)
+          try {
+            if (!$process.WaitForExit(360000)) { $process.Kill();throw 'MSAA context diagnosis exceeded six minutes.' }
+            $nativeExit = $process.ExitCode
+          } finally {
+            $process.Dispose()
+            if (Test-Path -LiteralPath $reportPath) {
+              Write-Host ('EXTREME_REPORT_JSON:msaa-context.json:' + (Get-Content -LiteralPath $reportPath -Raw))
+            }
+          }
+          if (!(Test-Path -LiteralPath $reportPath)) { throw 'Native diagnostic report missing.' }
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          if ($report.sourceCommit -cne $source -or @($report.scenarios).Count -ne 6) {
+            throw 'Source identity or six-scenario diagnostic completeness failed.'
+          }
+          exit $nativeExit
+      - name: Retain native context observations and pixels
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-UI-evidence-${{ github.event.pull_request.head.sha || github.sha }}
-          path: artifacts/ui-captures
+          name: MSAA-context-diagnostic-${{ github.sha }}
+          path: artifacts/msaa-context
           if-no-files-found: warn
           retention-days: 60
-      - name: Retain build logs on failure
-        if: failure()
+      - name: Retain diagnostic build logs
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-build-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          name: MSAA-context-build-${{ github.sha }}
           path: artifacts/logs
           if-no-files-found: warn
           retention-days: 14

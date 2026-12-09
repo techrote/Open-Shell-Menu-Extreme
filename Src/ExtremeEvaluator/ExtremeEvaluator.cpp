@@ -496,6 +496,8 @@ static BOOL CALLBACK CollectMenuWindows(HWND window,LPARAM parameter)
     return TRUE;
 }
 
+#include "ExtremeMsaaContextWitness.h"
+
 static BOOL CALLBACK DismissTooltip(HWND window,LPARAM parameter)
 {
     DWORD process=0;GetWindowThreadProcessId(window,&process);
@@ -917,6 +919,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--probe-skins") code=ProbeSkins(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--msaa-context-witness") code=RunMsaaContextWitness(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();
