@@ -1,9 +1,9 @@
-# Isolated native COM-context diagnostic. Never merge this branch or workflow.
-name: MSAA context and teardown diagnostic
+# Isolated paired synchronous-submenu teardown evidence. Never merge this workflow.
+name: MSAA sibling teardown diagnostic
 
 on:
   push:
-    branches: [renaissance/witness-msaa-teardown-001, renaissance/witness-msaa-ui-context-001]
+    branches: [renaissance/witness-msaa-sibling-001, renaissance/witness-msaa-sibling-002]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   witness:
-    name: Observe direct default action and native keyboard submenu
+    name: Observe held native proxies across synchronous sibling replacement
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
@@ -23,7 +23,7 @@ jobs:
       - name: Build source-matched disposable diagnostic
         shell: pwsh
         run: ./tools/windows/Build-Evaluator.ps1
-      - name: Observe actual native MSAA paths
+      - name: Check actual native MSAA replacement and teardown contexts
         shell: pwsh
         run: |
           Set-StrictMode -Version Latest
@@ -34,44 +34,61 @@ jobs:
           $source = (git rev-parse HEAD).Trim()
           $package = (Resolve-Path -LiteralPath ./artifacts/evaluator).Path
           $manifest = & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $source
-          New-Item -ItemType Directory -Force -Path ./artifacts/msaa-context | Out-Null
-          $output = (Resolve-Path -LiteralPath ./artifacts/msaa-context).Path
-          $reportPath = Join-Path $output 'msaa-context.json'
+          New-Item -ItemType Directory -Force -Path ./artifacts/msaa-sibling | Out-Null
+          $output = (Resolve-Path -LiteralPath ./artifacts/msaa-sibling).Path
+          $reportPath = Join-Path $output 'accessibility-regression.json'
+          $tracePath = Join-Path $output 'native-teardown.csv'
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
-          $psi.Arguments = '--msaa-context-witness "' + $reportPath + '"'
+          $psi.Arguments = '--accessibility-regression "' + $reportPath + '"'
           $psi.WorkingDirectory = $package
           $psi.UseShellExecute = $false
+          $psi.EnvironmentVariables['OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT'] = $tracePath
           $nativeExit = $null
           $process = [Diagnostics.Process]::Start($psi)
           try {
-            if (!$process.WaitForExit(360000)) { $process.Kill();throw 'MSAA context diagnosis exceeded six minutes.' }
+            if (!$process.WaitForExit(360000)) { $process.Kill();throw 'MSAA sibling diagnosis exceeded six minutes.' }
             $nativeExit = $process.ExitCode
           } finally {
             $process.Dispose()
             if (Test-Path -LiteralPath $reportPath) {
-              Write-Host ('EXTREME_REPORT_JSON:msaa-context.json:' + (Get-Content -LiteralPath $reportPath -Raw))
+              Write-Host ('EXTREME_REPORT_JSON:accessibility-regression.json:' + (Get-Content -LiteralPath $reportPath -Raw))
             }
           }
-          if (!(Test-Path -LiteralPath $reportPath)) { throw 'Native diagnostic report missing.' }
+          if (!(Test-Path -LiteralPath $reportPath)) { throw 'Native accessibility report missing.' }
           $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
-          if ($report.sourceCommit -cne $source -or @($report.scenarios).Count -ne 6) {
-            throw 'Source identity or six-scenario diagnostic completeness failed.'
+          $rows = @()
+          if (Test-Path -LiteralPath $tracePath) {
+            $rows = @(Import-Csv -LiteralPath $tracePath -Header submenu,accessHresult,disconnectHresult,contextRelativeToRoot | ForEach-Object {
+              [ordered]@{submenu=([int]$_.submenu -ne 0);accessHresult=[uint32]$_.accessHresult;disconnectHresult=[uint32]$_.disconnectHresult;contextRelativeToRoot=[int]$_.contextRelativeToRoot}
+            })
           }
-          exit $nativeExit
-      - name: Retain native context observations and pixels
+          $bad = @($rows | Where-Object { $_.accessHresult -ne 0 -or $_.disconnectHresult -ne 0 -or $_.contextRelativeToRoot -ne 1 })
+          $trace = [ordered]@{
+            schemaVersion=1;sourceCommit=$source;nativeExitCode=$nativeExit
+            expectedMenus=30;observedMenus=$rows.Count;invalidContextOrHresultCount=$bad.Count
+            passed=($rows.Count -eq 30 -and $bad.Count -eq 0);teardown=$rows
+          }
+          $trace | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'teardown-observations.json') -Encoding utf8
+          Write-Host ('EXTREME_REPORT_JSON:teardown-observations.json:' + ($trace | ConvertTo-Json -Depth 8 -Compress))
+          if ($report.sourceCommit -cne $source -or @($report.scenarios).Count -ne 6) {
+            throw 'Source identity or six-scenario completeness failed.'
+          }
+          if ($nativeExit -ne 0) { exit $nativeExit }
+          if (!$trace.passed) { throw 'Native proxy access or disconnect occurred outside its owning UI context.' }
+      - name: Retain native sibling and teardown observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MSAA-context-diagnostic-${{ github.sha }}
-          path: artifacts/msaa-context
+          name: MSAA-sibling-diagnostic-${{ github.sha }}
+          path: artifacts/msaa-sibling
           if-no-files-found: warn
           retention-days: 60
       - name: Retain diagnostic build logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MSAA-context-build-${{ github.sha }}
+          name: MSAA-sibling-build-${{ github.sha }}
           path: artifacts/logs
           if-no-files-found: warn
           retention-days: 14

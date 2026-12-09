@@ -434,6 +434,7 @@ static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
 #include "ExtremeSearchRegression.h"
 #include "ExtremePresetRegression.h"
 #include "ExtremeAccessibilityProbe.h"
+#include "ExtremeAccessibilityRegression.h"
 
 struct MenuAction
 {
@@ -920,6 +921,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--msaa-context-witness") code=RunMsaaContextWitness(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--accessibility-regression") code=RunAccessibilityRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();
