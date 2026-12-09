@@ -130,6 +130,35 @@ static bool WaitForFocused(const Child &child,const wchar_t *name)
     return false;
 }
 
+static HWND WaitForSearchEdit(const Child &child,HWND menu)
+{
+    // The top-level native window can become visible before its edit child is
+    // created. Observe that real initialization, without touching the measured
+    // replacement-to-Enter interval or weakening the prior-result focus check.
+    ULONGLONG begin=GetTickCount64();
+    while (GetTickCount64()-begin<10000)
+    {
+        Require(WaitForSingleObject(child.process,0)==WAIT_TIMEOUT,
+            "Native menu exited before search edit initialization.");
+        DWORD owner=0;
+        GetWindowThreadProcessId(menu,&owner);
+        Require(IsWindow(menu) && owner==child.pid,
+            "Native search menu lost its process-owned window during initialization.");
+        HWND edit=NULL;
+        EnumChildWindows(menu,FindSearchEdit,reinterpret_cast<LPARAM>(&edit));
+        if (edit)
+        {
+            DWORD editOwner=0;
+            GetWindowThreadProcessId(edit,&editOwner);
+            if (editOwner==child.pid && IsWindowVisible(edit) && IsChild(menu,edit))
+                return edit;
+        }
+        Require(WaitForSingleObject(child.process,50)==WAIT_TIMEOUT,
+            "Native menu exited while waiting for its search edit.");
+    }
+    throw std::runtime_error("Native search edit did not initialize within ten seconds.");
+}
+
 static void SendBounded(HWND window,UINT message,WPARAM wParam,LPARAM lParam)
 {
     DWORD_PTR result=0;
@@ -191,9 +220,7 @@ static int RunSearchRegression(const fs::path &reportPath)
                 child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
                 HWND window=WaitWindow(child,L"OpenShell.CMenuContainer");
                 Require(window!=NULL,"Native menu did not become visible.");
-                HWND edit=NULL;
-                EnumChildWindows(window,FindSearchEdit,reinterpret_cast<LPARAM>(&edit));
-                Require(edit!=NULL,"Native search edit not found.");
+                HWND edit=WaitForSearchEdit(child,window);
                 std::wstring initial=pathQuery?(programDirectory/L"Extreme Probe A").wstring():kAlpha;
                 SendBounded(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(initial.c_str()));
                 selected=WaitForFocused(child,kAlpha);
