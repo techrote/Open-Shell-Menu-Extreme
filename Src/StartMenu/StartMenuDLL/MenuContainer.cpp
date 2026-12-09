@@ -34,7 +34,6 @@
 #define SECURITY_WIN32
 #include <Security.h>
 #include <algorithm>
-#include <cstdio>
 #include <wuapi.h>
 
 struct StdMenuOption
@@ -756,6 +755,7 @@ CMenuContainer::CMenuContainer( CMenuContainer *pParent, int index, int options,
 	m_DropTargetIndex=-1;
 	m_PanPosY=m_Overpan=m_PointerId=0;
 	m_InputCookie=0;
+	m_AccessibleCookie=0;
 	m_ScrollTheme=NULL;
 
 	CoCreateInstance(CLSID_DragDropHelper,NULL,CLSCTX_INPROC_SERVER,IID_IDropTargetHelper,(void**)&m_pDropTargetHelper);
@@ -4432,41 +4432,27 @@ void CMenuContainer::UpdateScroll( const POINT *pt, bool bTouch )
 	}
 }
 
-// Isolated diagnostic branch only: numeric observations for the owned native
-// evaluator. These properties do not change menu actions or COM ownership.
-static ULONG_PTR g_ExtremeWitnessRootContext=0;
-static void ExtremeWitnessHr( HWND window, const wchar_t *name, HRESULT value )
+// Isolated witness only. No address or interface pointer is written to evidence.
+static ULONG_PTR g_ExtremeGitRootContext=0;
+static DWORD g_ExtremeGitRootThread=0;
+static void ExtremeGitObserve( const char *event, bool submenu, HRESULT operationHr, HRESULT objectHr )
 {
-	SetPropW(window,name,reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(static_cast<DWORD>(value))+1));
-}
-static void ExtremeWitnessContext( HWND window, const wchar_t *name, bool first=false )
-{
+	wchar_t path[32768]={};
+	DWORD length=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",path,_countof(path));
+	if (!length || length>=_countof(path)) return;
 	ULONG_PTR token=0;
-	HRESULT hr=CoGetContextToken(&token);
-	if (SUCCEEDED(hr) && first && !g_ExtremeWitnessRootContext)
-		g_ExtremeWitnessRootContext=token;
-	SetPropW(window,name,reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(
-		FAILED(hr)?3:(token==g_ExtremeWitnessRootContext?1:2))));
-}
-
-// Diagnostic-only, process-local evidence path inherited from the guarded
-// workbench. The qualification/product branch never contains this writer.
-static void ExtremeWitnessTeardown( bool submenu, HRESULT accessHr, HRESULT disconnectHr )
-{
-    wchar_t path[32768]={};
-    DWORD length=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",path,_countof(path));
-    if (!length || length>=_countof(path)) return;
-    ULONG_PTR token=0;
-    HRESULT contextHr=CoGetContextToken(&token);
-    char line[160]={};
-    int count=sprintf_s(line,"%d,%lu,%lu,%d\n",submenu?1:0,static_cast<unsigned long>(accessHr),
-        static_cast<unsigned long>(disconnectHr),FAILED(contextHr)?3:(token==g_ExtremeWitnessRootContext?1:2));
-    if (count<=0) return;
-    HANDLE file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
-    if (file==INVALID_HANDLE_VALUE) return;
-    DWORD written=0;
-    WriteFile(file,line,static_cast<DWORD>(count),&written,NULL);
-    CloseHandle(file);
+	HRESULT contextHr=CoGetContextToken(&token);
+	char line[200]={};
+	int count=sprintf_s(line,"%s,%d,%lu,%lu,%d,%d\n",event,submenu?1:0,
+		static_cast<unsigned long>(operationHr),static_cast<unsigned long>(objectHr),
+		FAILED(contextHr)?3:(token==g_ExtremeGitRootContext?1:2),
+		GetCurrentThreadId()==g_ExtremeGitRootThread?1:2);
+	if (count<=0) return;
+	HANDLE file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+	if (file==INVALID_HANDLE_VALUE) return;
+	DWORD written=0;
+	WriteFile(file,line,static_cast<DWORD>(count),&written,NULL);
+	CloseHandle(file);
 }
 
 LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
@@ -4507,30 +4493,46 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	if (m_Options&CONTAINER_SEARCH)
 		s_SearchMenu=m_hWnd;
 	s_HotPos=GetMessagePos();
-	m_pAccessible=NULL;
-	ExtremeWitnessContext(m_hWnd,L"ExtremeWitness.CreateContext",!m_bSubMenu);
+	if (!m_bSubMenu && !g_ExtremeGitRootThread)
+	{
+		g_ExtremeGitRootThread=GetCurrentThreadId();
+		CoGetContextToken(&g_ExtremeGitRootContext);
+	}
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		// A default action may create this submenu while executing inside the
-		// parent's disconnectable accessibility context. Retain the root UI
-		// context and marshal the stored proxy there, where WM_GETOBJECT and
-		// normal window teardown will use it.
-		HRESULT captureHr=S_OK;
-		if (m_pParent)
-			m_pAccessibleUiContext=m_pParent->m_pAccessibleUiContext;
-		else
-			captureHr=CoGetObjectContext(IID_IContextCallback,(void**)&m_pAccessibleUiContext);
-		if (!m_pAccessibleUiContext && SUCCEEDED(captureHr))
-			captureHr=E_NOINTERFACE;
-		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CaptureUiContext",captureHr);
-		if (SUCCEEDED(captureHr))
+		// A submenu can be created inside its parent's MSAA COM context.
+		// Keep a GIT cookie, and obtain a proxy for each calling context.
+		HRESULT hr=m_pAccessibleTable.CoCreateInstance(CLSID_StdGlobalInterfaceTable);
+		if (SUCCEEDED(hr))
+			hr=m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+		if (SUCCEEDED(hr))
 		{
+			CreateAccessibleData createData={this};
 			ComCallData callData={};
-			callData.pUserDefined=this;
-			HRESULT initializeHr=m_pAccessibleUiContext->ContextCallback(InitializeAccessible,&callData,IID_IAccessible,4,NULL);
-			ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.InitializeUiContext",initializeHr);
+			callData.pUserDefined=&createData;
+			CComPtr<IAccessible> pAccessible;
+			hr=m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+			if (SUCCEEDED(hr))
+				hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pAccessible);
+			if (SUCCEEDED(hr))
+			{
+				hr=m_pAccessibleTable->RegisterInterfaceInGlobal(pAccessible,IID_IAccessible,&m_AccessibleCookie);
+				long count=0;
+				HRESULT objectHr=pAccessible->get_accChildCount(&count);
+				ExtremeGitObserve("register",m_bSubMenu,hr,objectHr);
+			}
 		}
-		SetPropW(m_hWnd,L"ExtremeWitness.HasAccessible",reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(m_pAccessible?2:1)));
+		if (FAILED(hr))
+		{
+			// A failed initialization must publish no cookie or live owner.
+			if (m_AccessibleCookie)
+				m_pAccessibleTable->RevokeInterfaceFromGlobal(m_AccessibleCookie);
+			m_AccessibleCookie=0;
+			if (m_pAccessibleContext)
+				m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+			m_pAccessibleContext=NULL;
+			m_pAccessibleTable=NULL;
+		}
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
 	}
 	m_pDropTargetProxy=new CDropTargetProxy(this);
@@ -4541,51 +4543,15 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	return 0;
 }
 
-HRESULT __stdcall CMenuContainer::InitializeAccessible( ComCallData *pData )
-{
-	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
-	ExtremeWitnessContext(pMenu->m_hWnd,L"ExtremeWitness.InitializeContext");
-	HRESULT hr=pMenu->m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
-	ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.CreateSwitcher",hr);
-	if (FAILED(hr)) return hr;
-	CreateAccessibleData createData={pMenu};
-	ComCallData callData={};
-	callData.pUserDefined=&createData;
-	hr=pMenu->m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
-	ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.CreateCallback",hr);
-	if (SUCCEEDED(hr))
-	{
-		hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pMenu->m_pAccessible);
-		ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.Unmarshal",hr);
-	}
-	if (FAILED(hr))
-		pMenu->m_pAccessibleContext=NULL;
-	return hr;
-}
-
 HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 {
 	CreateAccessibleData *pCreateData=(CreateAccessibleData*)pData->pUserDefined;
 	CComPtr<CMenuAccessible> pAccessible=new CMenuAccessible(pCreateData->pMenu);
 	HRESULT hr=CoMarshalInterThreadInterfaceInStream(IID_IAccessible,pAccessible,&pCreateData->pStream);
-	ExtremeWitnessContext(pCreateData->pMenu->m_hWnd,L"ExtremeWitness.CallbackContext");
-	ExtremeWitnessHr(pCreateData->pMenu->m_hWnd,L"ExtremeWitness.Marshal",hr);
 	if (FAILED(hr))
 	{
 		pAccessible->Reset();
 	}
-	return hr;
-}
-
-HRESULT __stdcall CMenuContainer::ReleaseAccessibleInUi( ComCallData *pData )
-{
-	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
-	long accessibleCount=0;
-	HRESULT accessHr=pMenu->m_pAccessible->get_accChildCount(&accessibleCount);
-	HRESULT hr=pMenu->m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
-	ExtremeWitnessTeardown(pMenu->m_bSubMenu,accessHr,hr);
-	pMenu->m_pAccessibleContext=NULL;
-	pMenu->m_pAccessible=NULL;
 	return hr;
 }
 
@@ -6278,16 +6244,29 @@ LRESULT CMenuContainer::OnChar( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& b
 LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
 	LOG_MENU(LOG_OPEN,L"Close Menu, ptr=%p",this);
-	if (m_pAccessible)
+	if (m_AccessibleCookie)
 	{
+		DWORD cookie=m_AccessibleCookie;
+		m_AccessibleCookie=0;
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
-		ComCallData callData={};
-		callData.pUserDefined=this;
-		HRESULT releaseHr=m_pAccessibleUiContext->ContextCallback(ReleaseAccessibleInUi,&callData,IID_IAccessible,4,NULL);
-		if (FAILED(releaseHr))
-			ExtremeWitnessTeardown(m_bSubMenu,releaseHr,releaseHr);
+		{
+			CComPtr<IAccessible> pAccessible;
+			HRESULT getHr=m_pAccessibleTable->GetInterfaceFromGlobal(cookie,IID_IAccessible,(void**)&pAccessible);
+			long count=0;
+			HRESULT objectHr=pAccessible?pAccessible->get_accChildCount(&count):E_POINTER;
+			ExtremeGitObserve("teardown-get",m_bSubMenu,getHr,objectHr);
+		}
+		HRESULT disconnectHr=m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+		ExtremeGitObserve("disconnect",m_bSubMenu,disconnectHr,S_OK);
+		HRESULT revokeHr=m_pAccessibleTable->RevokeInterfaceFromGlobal(cookie);
+		{
+			CComPtr<IAccessible> stale;
+			HRESULT staleHr=m_pAccessibleTable->GetInterfaceFromGlobal(cookie,IID_IAccessible,(void**)&stale);
+			ExtremeGitObserve("revoke",m_bSubMenu,revokeHr,staleHr);
+		}
+		m_pAccessibleContext=NULL;
+		m_pAccessibleTable=NULL;
 	}
-	m_pAccessibleUiContext=NULL;
 	if (m_pDropTargetHelper && m_pDragObject)
 	{
 		m_pDropTargetHelper->DragLeave();
@@ -7389,18 +7368,18 @@ void CMenuContainer::RemoveMFUShortcut( unsigned int hash, bool bAppId )
 
 LRESULT CMenuContainer::OnGetAccObject( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
-	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_pAccessible)
+	if ((DWORD)lParam==(DWORD)OBJID_CLIENT && m_AccessibleCookie)
 	{
-		ExtremeWitnessContext(m_hWnd,L"ExtremeWitness.GetObjectContext");
-		LRESULT result=LresultFromObject(IID_IAccessible,wParam,m_pAccessible);
-		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.GetObjectResult",static_cast<HRESULT>(result));
-		return result;
+		CComPtr<IAccessible> pAccessible;
+		HRESULT getHr=m_pAccessibleTable->GetInterfaceFromGlobal(m_AccessibleCookie,IID_IAccessible,(void**)&pAccessible);
+		long count=0;
+		HRESULT objectHr=pAccessible?pAccessible->get_accChildCount(&count):E_POINTER;
+		ExtremeGitObserve("get-object",m_bSubMenu,getHr,objectHr);
+		if (SUCCEEDED(getHr))
+			return LresultFromObject(IID_IAccessible,wParam,pAccessible);
 	}
-	else
-	{
-		bHandled=FALSE;
-		return 0;
-	}
+	bHandled=FALSE;
+	return 0;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

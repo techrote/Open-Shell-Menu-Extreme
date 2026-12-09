@@ -1,9 +1,9 @@
 # Isolated paired synchronous-submenu teardown evidence. Never merge this workflow.
-name: MSAA sibling teardown diagnostic
+name: MSAA Global Interface Table diagnostic
 
 on:
   push:
-    branches: [renaissance/witness-msaa-sibling-001, renaissance/witness-msaa-sibling-002]
+    branches: [renaissance/witness-msaa-git-001]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   witness:
-    name: Observe held native proxies across synchronous sibling replacement
+    name: Resolve native interfaces across same-STA COM contexts
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
@@ -34,8 +34,8 @@ jobs:
           $source = (git rev-parse HEAD).Trim()
           $package = (Resolve-Path -LiteralPath ./artifacts/evaluator).Path
           $manifest = & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $source
-          New-Item -ItemType Directory -Force -Path ./artifacts/msaa-sibling | Out-Null
-          $output = (Resolve-Path -LiteralPath ./artifacts/msaa-sibling).Path
+          New-Item -ItemType Directory -Force -Path ./artifacts/msaa-git | Out-Null
+          $output = (Resolve-Path -LiteralPath ./artifacts/msaa-git).Path
           $reportPath = Join-Path $output 'accessibility-regression.json'
           $tracePath = Join-Path $output 'native-teardown.csv'
           $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -59,36 +59,53 @@ jobs:
           $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
           $rows = @()
           if (Test-Path -LiteralPath $tracePath) {
-            $rows = @(Import-Csv -LiteralPath $tracePath -Header submenu,accessHresult,disconnectHresult,contextRelativeToRoot | ForEach-Object {
-              [ordered]@{submenu=([int]$_.submenu -ne 0);accessHresult=[uint32]$_.accessHresult;disconnectHresult=[uint32]$_.disconnectHresult;contextRelativeToRoot=[int]$_.contextRelativeToRoot}
+            $rows = @(Import-Csv -LiteralPath $tracePath -Header event,submenu,operationHresult,objectHresult,contextRelativeToRoot,threadRelativeToRoot | ForEach-Object {
+              [ordered]@{
+                event=$_.event;submenu=([int]$_.submenu -ne 0)
+                operationHresult=[uint32]$_.operationHresult;objectHresult=[uint32]$_.objectHresult
+                contextRelativeToRoot=[int]$_.contextRelativeToRoot;threadRelativeToRoot=[int]$_.threadRelativeToRoot
+              }
             })
           }
-          $bad = @($rows | Where-Object { $_.accessHresult -ne 0 -or $_.disconnectHresult -ne 0 -or $_.contextRelativeToRoot -ne 1 })
+          $bad = @($rows | Where-Object {
+            $_.operationHresult -ne 0 -or $_.threadRelativeToRoot -ne 1 -or $_.contextRelativeToRoot -notin @(1,2) -or
+            ($_.event -ne 'revoke' -and $_.objectHresult -ne 0) -or
+            ($_.event -eq 'revoke' -and $_.objectHresult -ne 2147942487)
+          })
+          $counts = [ordered]@{}
+          foreach ($event in @('register','get-object','teardown-get','disconnect','revoke')) {
+            $counts[$event] = @($rows | Where-Object { $_.event -eq $event }).Count
+          }
+          $differentContextTeardown = @($rows | Where-Object { $_.event -eq 'teardown-get' -and $_.contextRelativeToRoot -eq 2 }).Count
           $trace = [ordered]@{
             schemaVersion=1;sourceCommit=$source;nativeExitCode=$nativeExit
-            expectedMenus=30;observedMenus=$rows.Count;invalidContextOrHresultCount=$bad.Count
-            passed=($rows.Count -eq 30 -and $bad.Count -eq 0);teardown=$rows
+            expectedMenus=30;events=$counts;invalidHresultOrThreadCount=$bad.Count
+            sameStaDifferentContextTeardownCount=$differentContextTeardown
+            passed=($counts.register -eq 30 -and $counts.'teardown-get' -eq 30 -and
+              $counts.disconnect -eq 30 -and $counts.revoke -eq 30 -and $counts.'get-object' -ge 30 -and
+              $differentContextTeardown -eq 6 -and $bad.Count -eq 0)
+            observations=$rows
           }
-          $trace | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'teardown-observations.json') -Encoding utf8
-          Write-Host ('EXTREME_REPORT_JSON:teardown-observations.json:' + ($trace | ConvertTo-Json -Depth 8 -Compress))
+          $trace | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'git-observations.json') -Encoding utf8
+          Write-Host ('EXTREME_REPORT_JSON:git-observations.json:' + ($trace | ConvertTo-Json -Depth 8 -Compress))
           if ($report.sourceCommit -cne $source -or @($report.scenarios).Count -ne 6) {
             throw 'Source identity or six-scenario completeness failed.'
           }
           if ($nativeExit -ne 0) { exit $nativeExit }
-          if (!$trace.passed) { throw 'Native proxy access or disconnect occurred outside its owning UI context.' }
+          if (!$trace.passed) { throw 'Native GIT registration, per-context access, disconnect or revocation failed.' }
       - name: Retain native sibling and teardown observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MSAA-sibling-diagnostic-${{ github.sha }}
-          path: artifacts/msaa-sibling
+          name: MSAA-git-diagnostic-${{ github.sha }}
+          path: artifacts/msaa-git
           if-no-files-found: warn
           retention-days: 60
       - name: Retain diagnostic build logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: MSAA-sibling-build-${{ github.sha }}
+          name: MSAA-git-build-${{ github.sha }}
           path: artifacts/logs
           if-no-files-found: warn
           retention-days: 14
