@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include "ExtremeEvaluation.h"
 #include "ExtremeEvidence.h"
+#include "ExtremeCaptureBackdrop.h"
 
 namespace fs=std::filesystem;
 static const wchar_t *kThemes[]={L"Extreme Workshop",L"Extreme Foundry",L"Extreme Slate"};
@@ -358,6 +359,8 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
         return fail("Native window remains clipped after positioning."+geometry());
     if(rect.right-rect.left!=width || rect.bottom-rect.top!=height)
         return fail("Native window dimensions changed during capture; retry on a stable display."+geometry());
+    ExtremeCaptureBackdrop::Scope backdrop;
+    if(!backdrop.ShowBehind(rect,windows,failure)) return false;
     HDC screen=GetDC(NULL),memory=CreateCompatibleDC(screen);
     HBITMAP bitmap=CreateCompatibleBitmap(screen,width,height);
     if (!screen || !memory || !bitmap)
@@ -393,6 +396,7 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
     DeleteObject(bitmap);
     DeleteDC(memory);
     ReleaseDC(NULL,screen);
+    if(!backdrop.Close(failure)) return false;
     if(!ok) failure="Screen BitBlt or PNG encoder failed."+geometry();
     return ok;
 }
@@ -690,6 +694,9 @@ static int CaptureMatrix(const fs::path &output)
                 <<",\"emptyAccessibleState\":"<<emptyAccessibleState
                 <<",\"submenuInput\":"<<ExtremeEvidence::Quote(scenario.submenu?"MSAA focus then posted forward key":"none")
                 <<",\"positionedForCapture\":true,\"captureBounds\":\"DWM visible frame where available; physical pixels; GetWindowRect fallback\""
+                <<",\"captureBackdrop\":"<<ExtremeEvidence::Quote(ExtremeCaptureBackdrop::Description())
+                <<",\"captureBackdropColor\":"<<ExtremeEvidence::Quote(ExtremeCaptureBackdrop::Color())
+                <<",\"backdropTargetGeometryUnchanged\":true,\"backdropForegroundUnchanged\":true,\"backdropDestroyed\":true"
                 <<",\"startupMilliseconds\":"<<startup<<",\"gdiObjects\":"<<gdi<<",\"userObjects\":"<<users<<"}";
         }
         else
