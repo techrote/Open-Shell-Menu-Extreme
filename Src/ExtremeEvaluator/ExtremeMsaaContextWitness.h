@@ -2,9 +2,53 @@
 // Observe actual default-action and keyboard-open COM contexts without changing
 // either product activation path.
 #pragma once
+#include <cstdio>
 
 namespace ExtremeMsaaWitness
 {
+struct TraceEnvironment
+{
+    std::wstring old;
+    bool existed=false;
+    explicit TraceEnvironment(const fs::path &path)
+    {
+        wchar_t buffer[32768]={};
+        DWORD size=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",buffer,_countof(buffer));
+        existed=size>0 && size<_countof(buffer);
+        if (existed) old=buffer;
+        Require(SetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",path.c_str())!=FALSE,
+            "Cannot bind the process-local MSAA diagnostic report.");
+    }
+    ~TraceEnvironment()
+    {
+        SetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",existed?old.c_str():NULL);
+    }
+};
+
+static std::string ReadTrace(const fs::path &path,int &count,bool &success)
+{
+    std::ifstream input(path,std::ios::binary);
+    std::string line;
+    std::ostringstream out;
+    count=0;success=true;
+    while (std::getline(input,line))
+    {
+        int submenu=0,context=0;
+        unsigned long access=0,disconnect=0;
+        if (sscanf_s(line.c_str(),"%d,%lu,%lu,%d",&submenu,&access,&disconnect,&context)!=4)
+        {
+            success=false;
+            continue;
+        }
+        if (count++) out<<',';
+        out<<"{\"submenu\":"<<(submenu?"true":"false")<<",\"accessHresult\":"<<access
+            <<",\"disconnectHresult\":"<<disconnect<<",\"contextRelativeToRoot\":"<<context<<"}";
+        success=success && access==S_OK && disconnect==S_OK && context==1;
+    }
+    if (!input.eof() || count<2) success=false;
+    return out.str();
+}
+
 struct Accessible
 {
     IAccessible *value=NULL;
@@ -41,6 +85,9 @@ static std::string Observe(HWND window,HWND root)
         <<",\"childCount\":"<<count<<",\"name\":"<<ExtremeEvidence::Quote(name?name:L"");
     if (name) SysFreeString(name);
     Property(out,window,L"ExtremeWitness.CreateContext","createContextRelativeToRoot",false);
+    Property(out,window,L"ExtremeWitness.CaptureUiContext","captureUiContextHresult",true);
+    Property(out,window,L"ExtremeWitness.InitializeUiContext","initializeUiContextHresult",true);
+    Property(out,window,L"ExtremeWitness.InitializeContext","initializeContextRelativeToRoot",false);
     Property(out,window,L"ExtremeWitness.CreateSwitcher","createSwitcherHresult",true);
     Property(out,window,L"ExtremeWitness.CreateCallback","createCallbackHresult",true);
     Property(out,window,L"ExtremeWitness.Marshal","marshalHresult",true);
@@ -115,6 +162,8 @@ static int RunMsaaContextWitness(const fs::path &reportPath)
             HRESULT actionHr=E_UNEXPECTED;
             bool focused=false,hasNewWindow=false,childAccessible=false,retired=false;
             std::string initial,windows,error;
+            fs::path teardownPath=reportPath.parent_path()/(name+L"-teardown.csv");
+            Require(!fs::exists(teardownPath),"MSAA teardown evidence must be fresh.");
             try
             {
                 Configure(1,0,style,96);
@@ -124,7 +173,10 @@ static int RunMsaaContextWitness(const fs::path &reportPath)
                     WriteDword(key.key,L"OpenPrograms",0);
                     WriteDword(key.key,L"EnableAccessibility",1);
                 }
-                child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
+                {
+                    TraceEnvironment trace(teardownPath);
+                child=Launch(g_Directory/L"StartMenu.exe",L"-nohook"); 
+                }
                 root=WaitWindow(child,L"OpenShell.CMenuContainer");
                 Require(root!=NULL,"Actual native menu not visible.");
                 initial=Observe(root,root);
@@ -185,6 +237,10 @@ static int RunMsaaContextWitness(const fs::path &reportPath)
             catch (const std::exception &exception) { error=exception.what(); }
             if (child.process) retired=CloseChild(child);
             if (!retired && error.empty()) error="Native child did not retire cleanly.";
+            int teardownCount=0;bool teardownPassed=false;
+            std::string teardown=ReadTrace(teardownPath,teardownCount,teardownPassed);
+            if (!teardownPassed && error.empty()) error="Native accessible teardown did not report clean UI-context access and disconnect.";
+
             if (scenarios++) observations<<',';
             observations<<"{\"scenario\":"<<ExtremeEvidence::Quote(name.c_str())
                 <<",\"menuStyle\":"<<style<<",\"programsStyle\":0"
@@ -193,6 +249,9 @@ static int RunMsaaContextWitness(const fs::path &reportPath)
                 <<",\"newNativeWindow\":"<<(hasNewWindow?"true":"false")
                 <<",\"submenuChildrenAccessible\":"<<(childAccessible?"true":"false")
                 <<",\"childRetiredCleanly\":"<<(retired?"true":"false")
+                <<",\"teardownObservationCount\":"<<teardownCount
+                <<",\"teardownPassed\":"<<(teardownPassed?"true":"false")
+                <<",\"teardown\":["<<teardown<<"]"
                 <<",\"initialRoot\":"<<(initial.empty()?"null":initial)
                 <<",\"nativeWindows\":["<<windows<<"]}";
             if (!error.empty())

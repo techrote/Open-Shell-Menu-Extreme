@@ -34,6 +34,7 @@
 #define SECURITY_WIN32
 #include <Security.h>
 #include <algorithm>
+#include <cstdio>
 #include <wuapi.h>
 
 struct StdMenuOption
@@ -4448,6 +4449,26 @@ static void ExtremeWitnessContext( HWND window, const wchar_t *name, bool first=
 		FAILED(hr)?3:(token==g_ExtremeWitnessRootContext?1:2))));
 }
 
+// Diagnostic-only, process-local evidence path inherited from the guarded
+// workbench. The qualification/product branch never contains this writer.
+static void ExtremeWitnessTeardown( bool submenu, HRESULT accessHr, HRESULT disconnectHr )
+{
+    wchar_t path[32768]={};
+    DWORD length=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_MSAA_CONTEXT_REPORT",path,_countof(path));
+    if (!length || length>=_countof(path)) return;
+    ULONG_PTR token=0;
+    HRESULT contextHr=CoGetContextToken(&token);
+    char line[160]={};
+    int count=sprintf_s(line,"%d,%lu,%lu,%d\n",submenu?1:0,static_cast<unsigned long>(accessHr),
+        static_cast<unsigned long>(disconnectHr),FAILED(contextHr)?3:(token==g_ExtremeWitnessRootContext?1:2));
+    if (count<=0) return;
+    HANDLE file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+    if (file==INVALID_HANDLE_VALUE) return;
+    DWORD written=0;
+    WriteFile(file,line,static_cast<DWORD>(count),&written,NULL);
+    CloseHandle(file);
+}
+
 LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
 	MenuSkin::TOpacity opacity=(m_bSubMenu?s_Skin.Submenu_opacity:s_Skin.Main_opacity);
@@ -6230,7 +6251,10 @@ LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 	if (m_pAccessible)
 	{
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
-		m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+		long accessibleCount=0;
+		HRESULT accessHr=m_pAccessible->get_accChildCount(&accessibleCount);
+		HRESULT disconnectHr=m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+		ExtremeWitnessTeardown(m_bSubMenu,accessHr,disconnectHr);
 		m_pAccessibleContext=NULL;
 		m_pAccessible=NULL;
 	}

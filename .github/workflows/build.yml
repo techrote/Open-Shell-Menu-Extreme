@@ -1,9 +1,9 @@
 # Isolated native COM-context diagnostic. Never merge this branch or workflow.
-name: MSAA context diagnostic
+name: MSAA context and teardown diagnostic
 
 on:
   push:
-    branches: [renaissance/witness-msaa-context-001]
+    branches: [renaissance/witness-msaa-teardown-001, renaissance/witness-msaa-ui-context-001]
   workflow_dispatch:
 
 permissions:
