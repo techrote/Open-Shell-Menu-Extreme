@@ -4577,6 +4577,18 @@ HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
 	return hr;
 }
 
+HRESULT __stdcall CMenuContainer::ReleaseAccessibleInUi( ComCallData *pData )
+{
+	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
+	long accessibleCount=0;
+	HRESULT accessHr=pMenu->m_pAccessible->get_accChildCount(&accessibleCount);
+	HRESULT hr=pMenu->m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
+	ExtremeWitnessTeardown(pMenu->m_bSubMenu,accessHr,hr);
+	pMenu->m_pAccessibleContext=NULL;
+	pMenu->m_pAccessible=NULL;
+	return hr;
+}
+
 HRESULT __stdcall CMenuContainer::ReleaseAccessible( ComCallData *pData )
 {
 	return CoDisconnectContext(INFINITE);
@@ -6269,12 +6281,11 @@ LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 	if (m_pAccessible)
 	{
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
-		long accessibleCount=0;
-		HRESULT accessHr=m_pAccessible->get_accChildCount(&accessibleCount);
-		HRESULT disconnectHr=m_pAccessibleContext->ContextCallback(ReleaseAccessible,NULL,IID_IAccessible,4,NULL);
-		ExtremeWitnessTeardown(m_bSubMenu,accessHr,disconnectHr);
-		m_pAccessibleContext=NULL;
-		m_pAccessible=NULL;
+		ComCallData callData={};
+		callData.pUserDefined=this;
+		HRESULT releaseHr=m_pAccessibleUiContext->ContextCallback(ReleaseAccessibleInUi,&callData,IID_IAccessible,4,NULL);
+		if (FAILED(releaseHr))
+			ExtremeWitnessTeardown(m_bSubMenu,releaseHr,releaseHr);
 	}
 	m_pAccessibleUiContext=NULL;
 	if (m_pDropTargetHelper && m_pDragObject)
