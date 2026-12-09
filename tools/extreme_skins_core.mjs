@@ -90,7 +90,18 @@ export function assets(family, dpi) {
   const three = s(3), nine = three * 3;
   const selection = (x, y) => [8 + Math.floor(y * 4 / Math.max(1, nine - 1)), 0, 0];
   result.selection = bmp(nine, nine, selection);
-  result.split = bmp(nine * 2, nine, (x, y) => [nine - 1, nine].includes(x) ? [110, 0, 0] : selection(x, y));
+  // MenuPaint reads each half independently at state * sum(selSlicesY).
+  // Ordinary items use normal/hot; shutdown also reads pressed. An unselected
+  // ordinary half must reveal its panel underneath the normal text/arrow colour.
+  for (const shutdown of [false, true]) for (const gradient of [false, true]) {
+    result[(shutdown ? "shutdown" : "split") + (gradient ? "_gradient" : "_flat")] = bmp(nine * 2, nine * 3, (x, y) => {
+      const state = Math.floor(y / nine), row = y % nine;
+      if (!shutdown && state === 0) return [0, 0, 0, 0];
+      const base = state === 2 ? 24 : shutdown ? (state === 0 ? (gradient ? 8 : 12) : 0) : (gradient ? 8 : 0);
+      const tint = base + (gradient ? Math.floor(row * 4 / Math.max(1, nine - 1)) : 0);
+      return [[nine - 1, nine].includes(x) ? 110 : tint, 0, 0, 255];
+    }, true);
+  }
   result.pager = bmp(nine, nine * 2, (x, y) => y < nine ? [35, 0, 0] : [0, 0, 255]);
   result.separator = bmp(nine, three, (x, y) => [255, 0, 0, y === Math.floor(three / 2) ? 130 : 0], true);
   result.separatorV = bmp(three, nine, (x, y) => [255, 0, 0, x === Math.floor(three / 2) ? 130 : 0], true);
@@ -262,11 +273,11 @@ function geometry(family, dpi, ids, win7) {
   for (const prefix of ["Main", "Main2", "Submenu", "List", "Programs"]) {
     base[prefix + "_arrow_mask"] = ids.menu_arrow;
     base[prefix + "_selection_mask"] = 0; base[prefix + "_selection_slices_X"] = thirds; base[prefix + "_selection_slices_Y"] = thirds;
-    base[prefix + "_split_selection_mask"] = ids.split; base[prefix + "_split_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_split_selection_slices_Y"] = thirds;
+    base[prefix + "_split_selection_mask"] = ids.split_flat; base[prefix + "_split_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_split_selection_slices_Y"] = thirds;
   }
   for (const prefix of ["Shutdown", "Shutdown_search", "Shutdown_jump"]) {
     base[prefix + "_arrow_mask"] = ids.menu_arrow;
-    base[prefix + "_selection_mask"] = ids.split; base[prefix + "_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_selection_slices_Y"] = thirds;
+    base[prefix + "_selection_mask"] = ids.shutdown_flat; base[prefix + "_selection_slices_X"] = thirds + "," + thirds; base[prefix + "_selection_slices_Y"] = thirds;
   }
   for (const prefix of ["Main_separator", "Main2_separator", "Submenu_separator"]) { base[prefix + "_mask"] = ids.separator; base[prefix + "_slices_X"] = thirds; }
   if (win7) Object.assign(base, {
@@ -282,7 +293,8 @@ function geometry(family, dpi, ids, win7) {
     else result.push("[" + active + " AND TWO_COLUMNS]\nMain_bitmap_mask=" + ids["main2_" + suffix] + "\nMain_bitmap_slices_X=" + x2 + "\nMain_pattern_mask=" + ids.pattern2 + "\n");
   }
   result.push("[" + condition + " AND GRADIENTS]\n");
-  for (const prefix of ["Main", "Main2", "Submenu", "List", "Programs"]) result.push(prefix + "_selection_mask=" + ids.selection + "\n");
+  for (const prefix of ["Main", "Main2", "Submenu", "List", "Programs"]) result.push(prefix + "_selection_mask=" + ids.selection + "\n" + prefix + "_split_selection_mask=" + ids.split_gradient + "\n");
+  for (const prefix of ["Shutdown", "Shutdown_search", "Shutdown_jump"]) result.push(prefix + "_selection_mask=" + ids.shutdown_gradient + "\n");
   result.push("[" + condition + " AND TEXTURE]\nPattern1=" + ids.texture + "\n");
   return result.join("");
 }
@@ -380,3 +392,4 @@ export function buildFiles(catalog) {
   output["generated-inventory.json"] = JSON.stringify(inventory, null, 2) + "\n";
   return output;
 }
+

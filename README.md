@@ -25,7 +25,7 @@ Each family uses the upstream native skin engine and supports classic single-col
 
 The opt-in **Workspace presets** tab previews Current and Proposed values before staging Classic Compact, Workshop Two-column, Programs Desk or Keyboard Launcher. Existing menu customization, pins, skin choices and search scope stay under the user's control. Search retains upstream matching and ranking while preparing each query once and invalidating stale results.
 
-The native Explorer settings editor is available inside the same isolated workbench. Explorer extension installation, toolbar injection and Windows 11 shell lifecycle behavior require the separate snapshot-VM protocol.
+The native workbench resizes, reflows its controls and scrolls to keep keyboard focus visible on smaller viewports. The native Explorer settings editor is available inside that same isolated workbench. Explorer extension installation, toolbar injection and Windows 11 shell lifecycle behavior require the separate snapshot-VM protocol.
 
 ## Evidence discipline
 

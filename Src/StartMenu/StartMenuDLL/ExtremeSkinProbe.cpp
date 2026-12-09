@@ -55,6 +55,123 @@ namespace
         return ok;
     }
 
+    struct SplitStateChecks
+    {
+        int items=0,states=0;
+        bool geometry=true,alpha=true,flat=true,gradient=true,systemSelection=true;
+        bool Passed() const { return geometry && alpha && flat && gradient && systemSelection; }
+    };
+
+    // UXUI-Extreme: MenuPaint offsets each half by state * sum(selSlicesY).
+    // Check the native colourized, premultiplied DIB, including states that a
+    // static menu image cannot exercise. This does not invoke a shutdown action.
+    void CheckSplitAtlas(const MenuSkin::ItemDrawSettings &item,int dpi,bool shutdown,
+        bool gradient,bool system,SplitStateChecks &checks)
+    {
+        checks.items++;
+        const int third=ArrowScale(3,dpi),cell=third*3;
+        DIBSECTION dib={0};
+        bool geometry=item.bmpSelection.bIs32 && item.bmpSelection.GetBitmap()!=NULL
+            && GetObject(item.bmpSelection.GetBitmap(),sizeof(dib),&dib)==sizeof(dib)
+            && dib.dsBm.bmBits!=NULL && dib.dsBm.bmBitsPixel==32
+            && dib.dsBm.bmWidth==cell*2 && dib.dsBm.bmHeight==cell*3;
+        for (int slice:item.selSlicesX) geometry=geometry && slice==third;
+        for (int slice:item.selSlicesY) geometry=geometry && slice==third;
+        checks.geometry=checks.geometry && geometry;
+        if (!geometry) return; // No sampling outside a malformed atlas.
+        const BYTE *bits=static_cast<const BYTE*>(dib.dsBm.bmBits);
+        auto pixel=[&](int x,int y) -> DWORD
+        {
+            const int row=dib.dsBmih.biHeight<0?y:dib.dsBm.bmHeight-1-y;
+            return *reinterpret_cast<const DWORD*>(bits+row*dib.dsBm.bmWidthBytes+x*4);
+        };
+        for (int state=0;state<3;state++)
+        {
+            checks.states++;
+            const bool transparent=!shutdown && state==0;
+            for (int y=0;y<cell;y++)
+                for (int x=0;x<cell*2;x++)
+                {
+                    const DWORD value=pixel(x,state*cell+y);
+                    checks.alpha=checks.alpha && (transparent?value==0:(value>>24)==255);
+                    if (!gradient) checks.flat=checks.flat && value==pixel(x,state*cell);
+                }
+            if (gradient && !transparent)
+                for (int x:{cell/2,cell+cell/2})
+                    checks.gradient=checks.gradient && pixel(x,state*cell)!=pixel(x,(state+1)*cell-1);
+        }
+        if (system)
+        {
+            const COLORREF color=GetSysColor(COLOR_HIGHLIGHT);
+            const DWORD expected=0xFF000000u|(static_cast<DWORD>(GetRValue(color))<<16)
+                |(static_cast<DWORD>(GetGValue(color))<<8)|GetBValue(color);
+            for (int x:{cell/2,cell+cell/2})
+                checks.systemSelection=checks.systemSelection && pixel(x,cell+cell/2)==expected;
+        }
+    }
+
+    bool SplitStateRegression(const wchar_t *const *names,std::ostringstream &report)
+    {
+        const wchar_t *options[]={L"GRADIENTS=0\n",L"GRADIENTS=1\n",L"SYSTEM_COLORS=1\nGRADIENTS=1\nTEXTURE=1\n"};
+        const wchar_t *modes[]={L"flat",L"gradient",L"system-colours"};
+        int count=0,failed=0,itemCount=0,stateCount=0;
+        std::ostringstream cases;
+        for (int family=0;family<3;family++)
+            for (int type=0;type<MenuSkin::SKIN_TYPE_COUNT;type++)
+                for (int dpi:{96,120,144,168,192,216,240})
+                    for (int mode=0;mode<3;mode++)
+                    {
+                        MenuSkin skin;
+                        const bool loaded=skin.LoadMenuSkin(names[family],L"",options[mode],
+                            static_cast<MenuSkin::TSkinType>(type),LOADMENU_RESOURCES,dpi);
+                        SplitStateChecks checks;
+                        if (loaded)
+                        {
+                            auto check=[&](int item,bool shutdown=false)
+                            {
+                                CheckSplitAtlas(skin.ItemSettings[item],dpi,shutdown,mode==1,mode==2,checks);
+                            };
+                            check(MenuSkin::SUBMENU_SPLIT);
+                            check(MenuSkin::SUBMENU_SEPARATOR_SPLIT);
+                            if (type!=MenuSkin::SKIN_TYPE_ALL_PROGRAMS)
+                            {
+                                check(MenuSkin::COLUMN1_SPLIT);
+                                check(MenuSkin::COLUMN2_SPLIT);
+                            }
+                            if (type==MenuSkin::SKIN_TYPE_WIN7)
+                            {
+                                check(MenuSkin::LIST_SPLIT);
+                                check(MenuSkin::LIST_SEPARATOR_SPLIT);
+                                check(MenuSkin::SHUTDOWN_BUTTON,true);
+                                check(MenuSkin::SHUTDOWN_BUTTON_SEARCH,true);
+                                check(MenuSkin::SHUTDOWN_BUTTON_JUMP,true);
+                            }
+                        }
+                        const int expectedItems=type==MenuSkin::SKIN_TYPE_ALL_PROGRAMS?2:type==MenuSkin::SKIN_TYPE_WIN7?9:4;
+                        const bool ok=loaded && skin.Dpi==dpi && checks.Passed()
+                            && checks.items==expectedItems && checks.states==expectedItems*3;
+                        itemCount+=checks.items;
+                        stateCount+=checks.states;
+                        if (!ok) failed++;
+                        if (count++) cases<<',';
+                        cases<<"{\"skin\":"<<ExtremeEvidence::Quote(names[family])
+                            <<",\"style\":"<<type<<",\"dpi\":"<<dpi<<",\"mode\":"<<ExtremeEvidence::Quote(modes[mode])
+                            <<",\"loaded\":"<<(loaded?"true":"false")<<",\"items\":"<<checks.items<<",\"states\":"<<checks.states
+                            <<",\"geometryPassed\":"<<(checks.geometry?"true":"false")
+                            <<",\"alphaPassed\":"<<(checks.alpha?"true":"false")
+                            <<",\"flatPassed\":"<<(checks.flat?"true":"false")
+                            <<",\"gradientPassed\":"<<(checks.gradient?"true":"false")
+                            <<",\"systemSelectionPassed\":"<<(checks.systemSelection?"true":"false")
+                            <<",\"contractPassed\":"<<(ok?"true":"false")
+                            <<",\"error\":"<<ExtremeEvidence::Quote(MenuSkin::s_SkinError)<<"}";
+                    }
+        report<<"{\"method\":\"native loaded split DIB extents, alpha, flat/gradient rows and system selected colour\","
+            <<"\"halvesPerAtlas\":2,\"statesPerAtlas\":3,\"normalMenuState\":\"transparent\",\"normalShutdownState\":\"opaque\","
+            <<"\"resultCount\":"<<count<<",\"failureCount\":"<<failed<<",\"itemCount\":"<<itemCount<<",\"stateCount\":"<<stateCount
+            <<",\"contractPassed\":"<<(failed==0?"true":"false")<<",\"results\":["<<cases.str()<<"]}";
+        return failed==0;
+    }
+
     DWORD SampleGdiObjects(DWORD &samplingError)
     {
         GdiFlush();
@@ -398,7 +515,13 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         repeatedGrowth=repeatedGrowth
             && static_cast<long>(gdiRounds[round])-static_cast<long>(gdiRounds[round-1])>gdiRoundTolerance;
     }
-    std::ostringstream cacheTransitions,missingMask;
+    std::ostringstream cacheTransitions,missingMask,splitStates;
+    bool splitStatesPassed=SplitStateRegression(names,splitStates);
+    if (!splitStatesPassed)
+    {
+        if (failCount++) failures<<',';
+        failures<<"{\"check\":\"split-selection-state-atlases\",\"reason\":\"native split state geometry, alpha, flat/gradient fill, or system selected colour contract failed\"}";
+    }
     bool cacheTransitionsPassed=CacheTransitionRegression(names,cacheTransitions);
     if (!cacheTransitionsPassed)
     {
@@ -439,7 +562,9 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         <<",\"limitation\":\"bounded load/reset regression only; background shell caches remain active; physical shell lifecycle is separate\","
         <<"\"rounds\":["<<lifetimeRounds.str()<<"]}"
         <<",\"cacheTransitions\":"<<cacheTransitions.str()<<",\"invalidMask\":"<<missingMask.str()
+        <<",\"splitStates\":"<<splitStates.str()
         <<",\"results\":["<<results.str()<<"],\"failures\":["<<failures.str()<<"]}";
     if (!ExtremeEvidence::Write(reportPath,report.str())) return 3;
     return failCount?1:0;
 }
+

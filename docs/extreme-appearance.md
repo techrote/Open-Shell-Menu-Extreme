@@ -45,6 +45,8 @@ Generated bitmap sets cover **96, 120, 144, 168, 192, 216 and 240 DPI**. Each se
 
 A subtle source-level hazard is rounding a whole bitmap independently of its slices. At 125% and 175%, rounding three slices separately can produce a different total. The generator derives bitmap extents from the **sum of the rounded slices**, and the authoring tests check every family, colourway, menu layout, DPI, border and gradient combination. The actual Windows probe separately exercises the native parser/resource loader.
 
+Split-selection atlases contain two independently painted halves and three vertical states: normal, hot and pressed. The upstream renderer uses the first two states for ordinary split menu items and all three for the shutdown button. The ordinary normal state is transparent, preserving the underlying panel and its normal foreground; the shutdown normal state stays opaque because its foreground uses the selected-text colour. Separate flat and gradient atlases make the gradient control effective for these items too. Windows system-colour mode selects the flat resource and uses the exact system highlight colour in the hot-state body. This changes authored resources, not the upstream painting or shutdown behavior.
+
 The search-icon atlas deliberately retains the upstream fixed layout: five 16 px cells on its first row and four 20 px cells on its second row. This is required by [MenuPaint.cpp](../Src/StartMenu/StartMenuDLL/MenuPaint.cpp); blindly multiplying the atlas by DPI would select the wrong image region. These resource rules do not claim that every upstream control has full per-monitor DPI behavior.
 
 Mixed-DPI monitor moves, RTL, text scaling independent of display scaling, screen-reader use and high-contrast theme transitions still require explicit Windows observations. Upstream menu-shadow behavior is not expanded by these skins; the collection's rectangular opaque panels have shadow disabled.
@@ -52,6 +54,8 @@ Mixed-DPI monitor moves, RTL, text scaling independent of display scaling, scree
 ## Native loader corrections and regression evidence
 
 The native evaluator calls the real **MenuSkin::LoadMenuSkin** path with resource loading. Its positive matrix contains 480 resource, palette, variation, option and DPI assertions. A separate 1,344-call load/reset exercise warms the complete family/style/variation/DPI matrix, then repeats it three times; it samples GDI objects only after each skin has been reset and destroyed. This separates initial item-manager icon caching from sustained growth.
+
+A separate 252-load split-state matrix covers all three families, four native skin types, seven authored DPIs, and flat, gradient and forced system-colour options. It checks 1,197 loaded item bitmaps and 3,591 state regions for extents, slice geometry, premultiplied transparency, opaque selected states, vertical flatness or gradient, and the system highlight colour. A failure contributes to the native probe's nonzero exit status. Static menu captures alone do not cover all these states; the loader checks do not invoke a shutdown action.
 
 Two upstream loader defects were first reproduced in a native Windows witness and then corrected:
 
@@ -199,3 +203,4 @@ For each exact evaluator build, capture the actual native menu for all three fam
 In the disposable evaluator, changing a skin affects only that evaluation session's settings. Returning to an upstream skin or restoring the session's Settings XML is the appearance rollback. Discarding the Windows Sandbox discards its settings. Installation, Explorer injection, login, crash, uninstall and stock-shell restoration remain separate physical shell gates in the mission's evaluation guide.
 
 Do not copy the evaluator's generated settings into the owner's daily Open-Shell instance or start its shell components on the host as part of theme testing.
+

@@ -404,11 +404,15 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
 
 static int ProbeSkins(const fs::path &report)
 {
+    Require(report.is_absolute(),"Native skin report path must be absolute.");
     HMODULE module=LoadLibraryExW((g_Directory/L"StartMenuDLL.dll").c_str(),NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (!module) return 4;
     using Probe=int(WINAPI*)(const wchar_t*);
     auto probe=reinterpret_cast<Probe>(GetProcAddress(module,"ExtremeProbeSkins"));
-    int code=probe?probe(report.c_str()):5;
+    // The DLL starts asynchronous initialization on attach. Only its real
+    // export joins that thread; on a missing export retain it until process exit.
+    if (!probe) return 5;
+    int code=probe(report.c_str());
     FreeLibrary(module);
     return code;
 }
@@ -419,9 +423,12 @@ static int ExplorerSettings()
     if (!module) return 4;
     using Show=void(*)();
     auto show=reinterpret_cast<Show>(GetProcAddress(module,"ShowExplorerSettings"));
-    if (show) show();
+    // ShowExplorerSettings joins initialization before opening the native modal.
+    // A missing export must not unload an initialization thread still in flight.
+    if (!show) return 5;
+    show();
     FreeLibrary(module);
-    return show?0:5;
+    return 0;
 }
 
 static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
@@ -736,20 +743,27 @@ enum ControlId
     ID_APPLY=201,ID_SETTINGS,ID_EXPLORER,ID_CAPTURE,ID_PROBE,ID_REOPEN,ID_EVIDENCE,ID_STATUS,ID_TITLE,ID_DESCRIPTION
 };
 
-struct Control { HWND window; int x,y,width,height; bool title=false; };
+static constexpr UINT kWorkbenchRelayout=WM_APP+73;
+struct Control { HWND window; int id,x,y,width,height; bool title=false; };
 static std::vector<Control> g_Controls;
 
 static void SetStatus(const std::wstring &message)
 {
-    if(g_Window) SetWindowTextW(GetDlgItem(g_Window,ID_STATUS),message.c_str());
+    if(g_Window)
+    {
+        SetWindowTextW(GetDlgItem(g_Window,ID_STATUS),message.c_str());
+        PostMessageW(g_Window,kWorkbenchRelayout,0,0);
+    }
 }
 
 static HWND AddControl(const wchar_t *type,const wchar_t *text,DWORD style,int id,int x,int y,int width,int height,bool title=false)
 {
+    if (_wcsicmp(type,L"BUTTON")==0) style|=BS_NOTIFY|BS_MULTILINE;
+    if (_wcsicmp(type,L"STATIC")==0) style|=SS_NOPREFIX;
     HWND window=CreateWindowExW(0,type,text,WS_CHILD|WS_VISIBLE|style,x,y,width,height,g_Window,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),g_Instance,NULL);
     Require(window!=NULL,"Cannot create native workbench control.");
-    g_Controls.push_back({window,x,y,width,height,title});
+    g_Controls.push_back({window,id,x,y,width,height,title});
     return window;
 }
 
@@ -767,22 +781,7 @@ static void FillCombo(int id,const std::vector<std::wstring> &items,int selectio
     SendMessageW(combo,CB_SETCURSEL,selection,0);
 }
 
-static void Layout(UINT dpi)
-{
-    g_Dpi=dpi?dpi:96;
-    HFONT font=CreateFontW(-MulDiv(10,g_Dpi,72),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
-        CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-    HFONT title=CreateFontW(-MulDiv(20,g_Dpi,72),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
-        CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-    for (const auto &control:g_Controls)
-    {
-        MoveWindow(control.window,MulDiv(control.x,g_Dpi,96),MulDiv(control.y,g_Dpi,96),MulDiv(control.width,g_Dpi,96),MulDiv(control.height,g_Dpi,96),TRUE);
-        SendMessageW(control.window,WM_SETFONT,reinterpret_cast<WPARAM>(control.title?title:font),TRUE);
-    }
-    if (g_Font) DeleteObject(g_Font);
-    if (g_TitleFont) DeleteObject(g_TitleFont);
-    g_Font=font;g_TitleFont=title;
-}
+#include "ExtremeWorkbenchLayout.h"
 
 static void ApplySelection()
 {
@@ -839,6 +838,12 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
         case WM_COMMAND:
         {
             int id=LOWORD(wParam);
+            if ((id>=ID_THEME && id<=ID_TYPE && HIWORD(wParam)==CBN_SETFOCUS)
+                || (id>=ID_APPLY && id<=ID_EVIDENCE && HIWORD(wParam)==BN_SETFOCUS))
+            {
+                ExtremeWorkbenchLayout::EnsureFocusVisible();
+                return 0;
+            }
             if (id==ID_THEME && HIWORD(wParam)==CBN_SELCHANGE)
             {
                 int theme=Selection(ID_THEME);
@@ -890,20 +895,47 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
                 SetStatus(code==0?L"Native session finished. Evidence, when requested, is available in the evidence folder.\r\nReopen the menu or continue editing its settings.":L"The native session reported a failure. Open the evidence folder for the retained report.\r\nThis build remains experimental; the failed result is not a physical qualification pass.");
             }
             return 0;
+        case WM_SIZE:
+        case kWorkbenchRelayout:
+            if (message!=WM_SIZE || wParam!=SIZE_MINIMIZED) Layout(g_Dpi);
+            return 0;
+        case WM_VSCROLL:
+            ExtremeWorkbenchLayout::VerticalScroll(wParam);
+            return 0;
+        case WM_MOUSEWHEEL:
+            ExtremeWorkbenchLayout::Wheel(wParam);
+            return 0;
+        case WM_SETFOCUS:
+        {
+            HWND focus=ExtremeWorkbenchLayout::state.lastFocus;
+            if (!focus || !IsChild(window,focus)) focus=GetDlgItem(window,ID_THEME);
+            if (focus) SetFocus(focus);
+            ExtremeWorkbenchLayout::EnsureFocusVisible();
+            return 0;
+        }
+        case WM_NEXTDLGCTL:
+        {
+            HWND focus=lParam?reinterpret_cast<HWND>(wParam):GetNextDlgTabItem(window,GetFocus(),wParam!=0);
+            if (focus && IsChild(window,focus) && IsWindowEnabled(focus))
+            {
+                SetFocus(focus);
+                ExtremeWorkbenchLayout::EnsureFocusVisible();
+            }
+            return 0;
+        }
         case WM_DPICHANGED:
         {
-            RECT *suggested=reinterpret_cast<RECT*>(lParam);
-            SetWindowPos(window,NULL,suggested->left,suggested->top,suggested->right-suggested->left,suggested->bottom-suggested->top,SWP_NOACTIVATE|SWP_NOZORDER);
+            RECT suggested=*reinterpret_cast<RECT*>(lParam);
+            Layout(HIWORD(wParam));
+            ExtremeWorkbenchLayout::ClampToWorkArea(window,suggested);
+            SetWindowPos(window,NULL,suggested.left,suggested.top,suggested.right-suggested.left,
+                suggested.bottom-suggested.top,SWP_NOACTIVATE|SWP_NOZORDER);
             Layout(HIWORD(wParam));
             return 0;
         }
         case WM_GETMINMAXINFO:
-        {
-            auto limits=reinterpret_cast<MINMAXINFO*>(lParam);
-            limits->ptMinTrackSize.x=MulDiv(930,g_Dpi,96);
-            limits->ptMinTrackSize.y=MulDiv(610,g_Dpi,96);
+            ExtremeWorkbenchLayout::MinimumTrackSize(window,reinterpret_cast<MINMAXINFO*>(lParam));
             return 0;
-        }
         case WM_DESTROY:
             KillTimer(window,1);
             CloseChild(g_Child);
@@ -913,6 +945,7 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
     }
     catch(const std::exception &error)
     {
+        if (message==WM_CREATE) return -1;
         std::string text=error.what();
         std::wstring wide(text.begin(),text.end());
         SetStatus(L"Evaluator operation failed: "+wide+L"\r\nNo active shell component was replaced.");
@@ -931,19 +964,25 @@ static int RunWorkbench(int show)
     type.lpszClassName=L"OpenShellExtreme.Evaluator";
     Require(RegisterClassExW(&type)!=0,"Cannot register evaluator window.");
     HWND window=CreateWindowExW(0,type.lpszClassName,L"Open-Shell Extreme — native desktop evaluator",
-        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,CW_USEDEFAULT,CW_USEDEFAULT,930,610,NULL,NULL,g_Instance,NULL);
+        WS_OVERLAPPEDWINDOW|WS_VSCROLL,CW_USEDEFAULT,CW_USEDEFAULT,930,610,NULL,NULL,g_Instance,NULL);
     Require(window!=NULL,"Cannot create evaluator window.");
     UINT dpi=GetDpiForWindow(window);
-    SetWindowPos(window,NULL,0,0,MulDiv(930,dpi,96),MulDiv(610,dpi,96),SWP_NOMOVE|SWP_NOZORDER);
+    RECT initial={};GetWindowRect(window,&initial);
+    initial.right=initial.left+MulDiv(930,dpi,96);initial.bottom=initial.top+MulDiv(610,dpi,96);
+    ExtremeWorkbenchLayout::ClampToWorkArea(window,initial);
+    SetWindowPos(window,NULL,initial.left,initial.top,initial.right-initial.left,initial.bottom-initial.top,SWP_NOZORDER);
     ShowWindow(window,show);
     UpdateWindow(window);
     MSG message={};
     while(GetMessageW(&message,NULL,0,0)>0)
     {
-        if (!IsDialogMessageW(window,&message)) { TranslateMessage(&message);DispatchMessageW(&message); }
+        if (IsDialogMessageW(window,&message)) ExtremeWorkbenchLayout::EnsureFocusVisible();
+        else { TranslateMessage(&message);DispatchMessageW(&message); }
     }
     return static_cast<int>(message.wParam);
 }
+
+#include "ExtremeWorkbenchRegression.h"
 
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
 {
@@ -986,6 +1025,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--workbench-regression") code=RunWorkbenchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--explorer-regression") code=RunExplorerRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--accessibility-regression") code=RunAccessibilityRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--explorer-fixture-case") code=RunExplorerFixtureCase(args[1],fs::path(args[2]));

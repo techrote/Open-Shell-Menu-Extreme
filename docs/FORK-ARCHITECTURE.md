@@ -16,7 +16,7 @@ This fork starts from Open-Shell source commit `729c3686d093da88ac70095aff18d09f
 | Build and package | `tools/windows`, GitHub workflow and AppVeyor recipe | Existing Setup configuration avoids COM registration; unsigned x64 binaries and native resource skins are packaged with receipts and hashes. |
 | Appearance interchange | `docs/contracts/appearance-v1.schema.json` and example | Documentation-only input contract for a future explicit adapter; no cross-repository modification or background synchronization. |
 
-The workbench is not linked into Explorer and is not a replacement Start menu implementation. Its screenshots come from the actual menu DLL and native settings panels.
+The workbench is not linked into Explorer and is not a replacement Start menu implementation. Its screenshots come from the actual menu DLL and native settings panels. Its additive layout helper reflows native controls and scrolls short viewports; native resize/Tab checks are kept separate from physical display-DPI qualification.
 
 ## Settings and migration
 
@@ -28,7 +28,7 @@ The evaluator seeds synthetic settings only inside its disposable Windows enviro
 
 ## Native skin corrections
 
-Two demonstrated upstream defects receive five added lines in `SkinManager.cpp`: the cache identity now includes the requested layout and resource-loading flag, and a base bitmap is freed if its mask cannot be loaded before ownership transfers. Controlled native before/after evidence is documented in [extreme-appearance.md](extreme-appearance.md). The skin format, renderer and successful-load ownership rules remain upstream.
+Two demonstrated upstream defects receive five added lines in `SkinManager.cpp`: the cache identity now includes the requested layout and resource-loading flag, and a base bitmap is freed if its mask cannot be loaded before ownership transfers. Controlled native before/after evidence is documented in [extreme-appearance.md](extreme-appearance.md). The skin format, renderer and successful-load ownership rules remain upstream. The authored split-control bitmap resources contain the two halves and three states consumed by that renderer; flat, gradient and system-colour routes use separately checked atlases. These resource corrections do not change menu painting or shutdown behavior.
 
 ## Search lifecycle
 
@@ -54,7 +54,7 @@ These checks prevent accidental host launches. Account names and environment var
 
 The evaluator uses a fresh child for each menu/settings cycle. The skin probe initializes managers once, loads and resets many skin objects, then closes managers once. Hot unloading/reinitializing the entire DLL in one process is not qualified; upstream manager caches do not promise that lifecycle.
 
-Each workbench child starts suspended, enters an exact owned job with kill-on-close, then resumes. Cleanup first requests normal window closure and records forced termination as a failed lifecycle result. It never terminates processes by a global name.
+Each workbench child starts suspended, enters an exact owned job with kill-on-close, then resumes. Potentially allocating command construction precedes raw-handle acquisition. If an expected module export is missing, its fresh evaluator process retains the DLL until exit so an asynchronous initialization thread cannot run in unloaded code. Cleanup first requests normal window closure and records forced termination as a failed lifecycle result. It never terminates processes by a global name.
 
 The capture runner accepts only visible windows owned by the launched child. It positions those windows on the disposable desktop without resizing the rendered content, captures pixels through GDI, and rejects clipped/blank/incomplete evidence. An Open-Shell DPI override tests layout; it does not simulate a physical monitor change.
 
