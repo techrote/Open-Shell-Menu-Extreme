@@ -1,0 +1,982 @@
+{
+  "schemaVersion": 1,
+  "repository": "techrote/Open-Shell-Menu-Extreme",
+  "source": {
+    "commit": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+    "tree": "0873fb53a22859181968ba758308ee6e13446143"
+  },
+  "artifacts": [
+    {
+      "id": "final-evaluator",
+      "sourceCommit": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "sourceTree": "0873fb53a22859181968ba758308ee6e13446143",
+      "workflowHead": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "runId": 48221039894,
+      "jobId": 148021010211,
+      "artifactId": 16246346033,
+      "artifactName": "Open-Shell-Extreme-Evaluator-x64-af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "artifactBytes": 4537263,
+      "artifactSha256": "7087dfaa3738824758a74d289cffb992aca550239755fe69e53f73249161b1ff",
+      "expectedNativeResult": "PASS",
+      "mode": "all",
+      "files": [
+        {
+          "path": "Open-Shell-Extreme-Evaluator-x64-af28374e0e7f.zip",
+          "destination": "evaluator/Open-Shell-Extreme-Evaluator-x64-af28374e0e7f.zip",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "Open-Shell-Extreme-Evaluator-x64-af28374e0e7f.zip.sha256",
+          "destination": "evaluator/Open-Shell-Extreme-Evaluator-x64-af28374e0e7f.zip.sha256",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "final-ui",
+      "sourceCommit": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "sourceTree": "0873fb53a22859181968ba758308ee6e13446143",
+      "workflowHead": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "runId": 48221039894,
+      "jobId": 148021010211,
+      "artifactId": 16246296236,
+      "artifactName": "Native-UI-evidence-af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "artifactBytes": 1007331,
+      "artifactSha256": "b0e5b374d3327d292a97986f874f5e041f21350a32695a1631bd28d3f181337f",
+      "expectedNativeResult": "PASS",
+      "mode": "all",
+      "files": [
+        {
+          "path": "accessibility-regression.json",
+          "destination": "evidence/final/ui/accessibility-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "capture-checks.json",
+          "destination": "evidence/final/ui/capture-checks.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "capture-report.json",
+          "destination": "evidence/final/ui/capture-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "command-handle-regression.json",
+          "destination": "evidence/final/ui/command-handle-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "dll-guard-probe.json",
+          "destination": "evidence/final/ui/dll-guard-probe.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-regression.json",
+          "destination": "evidence/final/ui/explorer-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "guard-probe.json",
+          "destination": "evidence/final/ui/guard-probe.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "preset-regression.json",
+          "destination": "evidence/final/ui/preset-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "search-regression.json",
+          "destination": "evidence/final/ui/search-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "skin-probe.json",
+          "destination": "evidence/final/ui/skin-probe.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "split-regression.json",
+          "destination": "evidence/final/ui/split-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "workbench-regression.json",
+          "destination": "evidence/final/ui/workbench-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "dll-guard-child.log",
+          "destination": "evidence/final/ui/dll-guard-child.log",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "menu-1-layout-1-96dpi.png",
+          "destination": "evidence/final/ui/menu-1-layout-1-96dpi.png",
+          "bytes": null,
+          "sha256": "d664149d5f72daee9d71319fb37a8f381ec185160397706f50fabe20f0dc8111"
+        },
+        {
+          "path": "menu-1-layout-2-96dpi.png",
+          "destination": "evidence/final/ui/menu-1-layout-2-96dpi.png",
+          "bytes": null,
+          "sha256": "f922ab5f0f7e3b50d669ebdeb26a9944622ccf481c9075b1b80f3eae25fb4527"
+        },
+        {
+          "path": "menu-1-layout-3-96dpi.png",
+          "destination": "evidence/final/ui/menu-1-layout-3-96dpi.png",
+          "bytes": null,
+          "sha256": "7d5db3841d6f2c8e11642636d0afce113985417a309d8d8f2bc94289a71309da"
+        },
+        {
+          "path": "menu-2-layout-1-96dpi.png",
+          "destination": "evidence/final/ui/menu-2-layout-1-96dpi.png",
+          "bytes": null,
+          "sha256": "20c728c5d99213d3a7495858ee36b57905828366757b1fdd6e7242dea29f9ab4"
+        },
+        {
+          "path": "menu-2-layout-2-96dpi.png",
+          "destination": "evidence/final/ui/menu-2-layout-2-96dpi.png",
+          "bytes": null,
+          "sha256": "3bea20540af973c7ae631a5857cdcd5f2b5dc3e14435edbd0ad693545f01a9c0"
+        },
+        {
+          "path": "menu-2-layout-3-96dpi.png",
+          "destination": "evidence/final/ui/menu-2-layout-3-96dpi.png",
+          "bytes": null,
+          "sha256": "3de904784f34345fc5d7a5cf0edc5c54870d53cb73568c13b547b9bc9d273894"
+        },
+        {
+          "path": "menu-3-layout-1-96dpi.png",
+          "destination": "evidence/final/ui/menu-3-layout-1-96dpi.png",
+          "bytes": null,
+          "sha256": "0fc76b2b5ace669a6b8d5da7e6f7d06413adec2b4dd85a3ad70ed89d44eac46c"
+        },
+        {
+          "path": "menu-3-layout-2-96dpi.png",
+          "destination": "evidence/final/ui/menu-3-layout-2-96dpi.png",
+          "bytes": null,
+          "sha256": "74b31d21cb06176b25b54429a743e01f683814b75f88f86d40c72c98ec9da3aa"
+        },
+        {
+          "path": "menu-3-layout-3-96dpi.png",
+          "destination": "evidence/final/ui/menu-3-layout-3-96dpi.png",
+          "bytes": null,
+          "sha256": "d7efe55b86562e621ad543f8605f96e503e2afb64e9b8c22281da8181fc3cc94"
+        },
+        {
+          "path": "foundry-win7-120dpi.png",
+          "destination": "evidence/final/ui/foundry-win7-120dpi.png",
+          "bytes": null,
+          "sha256": "ab3648416ee43ab5a030d103a029582499128d7ab2b282ccff0953d532e6d736"
+        },
+        {
+          "path": "foundry-win7-144dpi.png",
+          "destination": "evidence/final/ui/foundry-win7-144dpi.png",
+          "bytes": null,
+          "sha256": "0f5cde1a95e07502291ccf7d2543bb5564b73f3988731c562445baa8f2b3deea"
+        },
+        {
+          "path": "foundry-win7-168dpi.png",
+          "destination": "evidence/final/ui/foundry-win7-168dpi.png",
+          "bytes": null,
+          "sha256": "e5c88a7ba082fca3b9eb080dcd31ae616979e01d8ad9ba9a479b072c3a7ebf6a"
+        },
+        {
+          "path": "foundry-win7-192dpi.png",
+          "destination": "evidence/final/ui/foundry-win7-192dpi.png",
+          "bytes": null,
+          "sha256": "ab5e8a0dbe3c7330442831dd6a56e3c4f901bc69ebefa03ab15a21b113f08497"
+        },
+        {
+          "path": "workshop-olive.png",
+          "destination": "evidence/final/ui/workshop-olive.png",
+          "bytes": null,
+          "sha256": "052322f7626dc2a581f7006bccb47db7bb202ecc28b894b7d348fae92e714a04"
+        },
+        {
+          "path": "foundry-patina.png",
+          "destination": "evidence/final/ui/foundry-patina.png",
+          "bytes": null,
+          "sha256": "a5c3b7ecdd77be28d82bf0dafbe89d1d19d20f59bfc81e44d05f1041bd4c1a58"
+        },
+        {
+          "path": "slate-dusk.png",
+          "destination": "evidence/final/ui/slate-dusk.png",
+          "bytes": null,
+          "sha256": "8737a8d7de14898925dd11b89d2ec56f510c990a9ca974cc761453ac45cd12d7"
+        },
+        {
+          "path": "workshop-oxblood.png",
+          "destination": "evidence/final/ui/workshop-oxblood.png",
+          "bytes": null,
+          "sha256": "2e369a6eb065845b46d4b4279d2de39d48296e77934a17ddd36b273c1feea5e6"
+        },
+        {
+          "path": "foundry-graphite.png",
+          "destination": "evidence/final/ui/foundry-graphite.png",
+          "bytes": null,
+          "sha256": "2f2c122a47c58d9543bb68832b193ea1525a0cc00f15a7c927dd5072165a027e"
+        },
+        {
+          "path": "slate-stone.png",
+          "destination": "evidence/final/ui/slate-stone.png",
+          "bytes": null,
+          "sha256": "120bda1a44ca53d0f4595bcb0bd168161dc19d16c67c58415043beb192225c23"
+        },
+        {
+          "path": "slate-large-type-roomy.png",
+          "destination": "evidence/final/ui/slate-large-type-roomy.png",
+          "bytes": null,
+          "sha256": "4650da9184f1aefcd65035e03b812650b4a6efe6d149f2b750c4401862270841"
+        },
+        {
+          "path": "native-long-unicode-submenu.png",
+          "destination": "evidence/final/ui/native-long-unicode-submenu.png",
+          "bytes": null,
+          "sha256": "fd450e8befd4b8977aa548f31121def0375628a1d72e71546f0367de4e5d998f"
+        },
+        {
+          "path": "native-disabled-empty-submenu.png",
+          "destination": "evidence/final/ui/native-disabled-empty-submenu.png",
+          "bytes": null,
+          "sha256": "d9ace5ebc0643b90ae1cd0175202f58365f51a02d0fcf09ed8e0358b3d6f5a73"
+        },
+        {
+          "path": "native-evaluator-workbench.png",
+          "destination": "evidence/final/ui/native-evaluator-workbench.png",
+          "bytes": null,
+          "sha256": "b49e0c08ea2550ceda8cd3d6031a992d14d2a5a81aa90c983fa1d27fc2e0e422"
+        },
+        {
+          "path": "native-menu-settings.png",
+          "destination": "evidence/final/ui/native-menu-settings.png",
+          "bytes": null,
+          "sha256": "2bd42e3fa70abbaabccc1f2c35787d3a6954d8f0363ad435edb9c6362b33c2f4"
+        },
+        {
+          "path": "native-skin-options.png",
+          "destination": "evidence/final/ui/native-skin-options.png",
+          "bytes": null,
+          "sha256": "125f724c1c414f1175fce6c8a43d5fe83b4fb10d880a29b5e76af7f5043afc5e"
+        },
+        {
+          "path": "native-workspace-presets.png",
+          "destination": "evidence/final/ui/native-workspace-presets.png",
+          "bytes": null,
+          "sha256": "d9d8e06a2d3fc65c40cc8c4d8e100e93b28a997e10e01920c6537ff58458c6dd"
+        },
+        {
+          "path": "native-explorer-settings.png",
+          "destination": "evidence/final/ui/native-explorer-settings.png",
+          "bytes": null,
+          "sha256": "6c9cae4016bfb2f0e542a0a33125b2b56abb8a27e256d05a7daf02dc2a85b77c"
+        },
+        {
+          "path": "native-search-resource.png",
+          "destination": "evidence/final/ui/native-search-resource.png",
+          "bytes": null,
+          "sha256": "c70bf2a03e667c0c0cdc7370b76d75c610875817e2870df3a8d2c61e16031115"
+        },
+        {
+          "path": "workbench-three-columns-top.png",
+          "destination": "evidence/final/ui/workbench-three-columns-top.png",
+          "bytes": null,
+          "sha256": "749980b6ad138353d3a8b1bfdbf235bfecf95d73394139777c6f80a2d9259b0a"
+        },
+        {
+          "path": "workbench-three-columns-last-focus.png",
+          "destination": "evidence/final/ui/workbench-three-columns-last-focus.png",
+          "bytes": null,
+          "sha256": "cf146a242de9926c9b565c2077602c3f80ca47e69fa83a039439fe2e322b32ef"
+        },
+        {
+          "path": "workbench-three-columns-short-top.png",
+          "destination": "evidence/final/ui/workbench-three-columns-short-top.png",
+          "bytes": null,
+          "sha256": "c9f1c7c4331590a9b67aae1a2c598d4c93e5aa28f24d1403a3b9e308010397cc"
+        },
+        {
+          "path": "workbench-three-columns-short-last-focus.png",
+          "destination": "evidence/final/ui/workbench-three-columns-short-last-focus.png",
+          "bytes": null,
+          "sha256": "d3655048152f9b87a37c6d43ddb3efe189f39ee49046e9f159224c96f62e71c1"
+        },
+        {
+          "path": "workbench-two-columns-top.png",
+          "destination": "evidence/final/ui/workbench-two-columns-top.png",
+          "bytes": null,
+          "sha256": "cd7398f71a9d003b21f5a6c9eec525cc1640c643e09732488bc8473aff8efe79"
+        },
+        {
+          "path": "workbench-two-columns-last-focus.png",
+          "destination": "evidence/final/ui/workbench-two-columns-last-focus.png",
+          "bytes": null,
+          "sha256": "79f3e0d213f47367a823efd169acdb359700e39c3b2cc1f8147851d10a7018cc"
+        },
+        {
+          "path": "workbench-one-column-top.png",
+          "destination": "evidence/final/ui/workbench-one-column-top.png",
+          "bytes": null,
+          "sha256": "9b635237b49b9405ec09a613d7d7e0e58e79805f9485a83fcde120ea60671d8b"
+        },
+        {
+          "path": "workbench-one-column-last-focus.png",
+          "destination": "evidence/final/ui/workbench-one-column-last-focus.png",
+          "bytes": null,
+          "sha256": "1bdac42d070cd51d47aaf7e17ac2af142ff331a97e9cc89fc7ffeaba692b6aaa"
+        },
+        {
+          "path": "split-workshop-classic1-gradient-normal.png",
+          "destination": "evidence/final/ui/split-workshop-classic1-gradient-normal.png",
+          "bytes": null,
+          "sha256": "a8724c32598770e71d6ed693a86649b06971259d1cb9f180d0a451a43d47b685"
+        },
+        {
+          "path": "split-workshop-classic1-gradient-label.png",
+          "destination": "evidence/final/ui/split-workshop-classic1-gradient-label.png",
+          "bytes": null,
+          "sha256": "6770340afb0c8f2149251af343792fcef48d14a46a2701e9066159cfc07ea8c9"
+        },
+        {
+          "path": "split-workshop-classic1-gradient-arrow.png",
+          "destination": "evidence/final/ui/split-workshop-classic1-gradient-arrow.png",
+          "bytes": null,
+          "sha256": "46844de04b8f1ac999926eea19c18439ca9c36b6d242d5f8d2416df38f22a58b"
+        },
+        {
+          "path": "split-workshop-classic1-gradient-cascade.png",
+          "destination": "evidence/final/ui/split-workshop-classic1-gradient-cascade.png",
+          "bytes": null,
+          "sha256": "f60cb5d40b369677ab546d6760292f48268cb77f3c456126d2c1924ac0b8feae"
+        },
+        {
+          "path": "split-foundry-classic2-gradient-normal.png",
+          "destination": "evidence/final/ui/split-foundry-classic2-gradient-normal.png",
+          "bytes": null,
+          "sha256": "0ed80d3fa8b7228828d601256f455110a0f35df1dab8610b5f8e3afb48a62fb2"
+        },
+        {
+          "path": "split-foundry-classic2-gradient-label.png",
+          "destination": "evidence/final/ui/split-foundry-classic2-gradient-label.png",
+          "bytes": null,
+          "sha256": "833f83686027b70b33800f51702422c8aac11d66f1d59a1cd028ee07fc9757f5"
+        },
+        {
+          "path": "split-foundry-classic2-gradient-arrow.png",
+          "destination": "evidence/final/ui/split-foundry-classic2-gradient-arrow.png",
+          "bytes": null,
+          "sha256": "7593d2a1c65a4db16de71ad474b368d14f640212f15388c6e2b1d25eb540d8ef"
+        },
+        {
+          "path": "split-foundry-classic2-gradient-cascade.png",
+          "destination": "evidence/final/ui/split-foundry-classic2-gradient-cascade.png",
+          "bytes": null,
+          "sha256": "1ea6ffdc5051036c7e2bc03b400aa71dab8b0a47f3fcc4eafa8a16f25f4db908"
+        },
+        {
+          "path": "split-slate-win7-flat-normal.png",
+          "destination": "evidence/final/ui/split-slate-win7-flat-normal.png",
+          "bytes": null,
+          "sha256": "f662f0a3dce22db76194a5723c3d9abb600135da71f4bf460f07b7fb017bc8b6"
+        },
+        {
+          "path": "split-slate-win7-flat-label.png",
+          "destination": "evidence/final/ui/split-slate-win7-flat-label.png",
+          "bytes": null,
+          "sha256": "c4ded864019ce6dbe554ec0a2895e42e53330fc3f9f6caf49282d214bfe9ebcc"
+        },
+        {
+          "path": "split-slate-win7-flat-arrow.png",
+          "destination": "evidence/final/ui/split-slate-win7-flat-arrow.png",
+          "bytes": null,
+          "sha256": "b5faf9ec7ea687a361ab1461aacf8990ef0c415be3d9ac8e3cdf2b4a4ee1aaf7"
+        },
+        {
+          "path": "split-slate-win7-flat-cascade.png",
+          "destination": "evidence/final/ui/split-slate-win7-flat-cascade.png",
+          "bytes": null,
+          "sha256": "4af734e5c66840dffbebe2c44ab2ab7ce5676deec170430203dc5fd05c0e0c52"
+        },
+        {
+          "path": "split-workshop-win7-system-normal.png",
+          "destination": "evidence/final/ui/split-workshop-win7-system-normal.png",
+          "bytes": null,
+          "sha256": "d8df0c3fc26ad2570de53ee9384cb468466ac73a51c91cdd841bbc8c45c1bacf"
+        },
+        {
+          "path": "split-workshop-win7-system-label.png",
+          "destination": "evidence/final/ui/split-workshop-win7-system-label.png",
+          "bytes": null,
+          "sha256": "5949af318b0a010553211251853d936a2205d6c70108e5600cd19cc6fe2dd756"
+        },
+        {
+          "path": "split-workshop-win7-system-arrow.png",
+          "destination": "evidence/final/ui/split-workshop-win7-system-arrow.png",
+          "bytes": null,
+          "sha256": "29f1c57385b52a3f47223ec8db7c08c80a6debac99aeac93a4191daf83e1cd3e"
+        },
+        {
+          "path": "split-workshop-win7-system-cascade.png",
+          "destination": "evidence/final/ui/split-workshop-win7-system-cascade.png",
+          "bytes": null,
+          "sha256": "d70d3bfd4c0a1b414c467f35c3323095a00080cb1312bbbee03e8d1be1a15ac8"
+        },
+        {
+          "path": "explorer-roundtrip/backup-equivalence/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/backup-equivalence/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/backup-equivalence/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/backup-equivalence/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/backup-equivalence/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/backup-equivalence/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/backup-equivalence/changed.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/backup-equivalence/changed.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/backup-equivalence/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/backup-equivalence/child-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/wrong-component/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/wrong-component/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/wrong-component/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/wrong-component/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/wrong-component/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/wrong-component/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/wrong-component/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/wrong-component/child-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/malformed-xml/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/malformed-xml/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/malformed-xml/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/malformed-xml/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/malformed-xml/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/malformed-xml/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/malformed-xml/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/malformed-xml/child-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/omitted-defaults/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/omitted-defaults/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/omitted-defaults/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/omitted-defaults/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/omitted-defaults/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/omitted-defaults/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/omitted-defaults/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/omitted-defaults/child-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/shared-policy/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/shared-policy/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/shared-policy/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/shared-policy/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/shared-policy/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/shared-policy/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/shared-policy/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/shared-policy/child-report.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/legacy-version-radio/before.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/legacy-version-radio/before.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/legacy-version-radio/input.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/legacy-version-radio/input.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/legacy-version-radio/after.xml",
+          "destination": "evidence/final/ui/explorer-roundtrip/legacy-version-radio/after.xml",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "explorer-roundtrip/legacy-version-radio/child-report.json",
+          "destination": "evidence/final/ui/explorer-roundtrip/legacy-version-radio/child-report.json",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "final-win32",
+      "sourceCommit": "af28374e0e7f92b2243cf72fe5434563c671b4ba",
+      "sourceTree": "0873fb53a22859181968ba758308ee6e13446143",
+      "workflowHead": "960d9da853b92e4f95756d710f069cee664a68ef",
+      "runId": 48221151929,
+      "jobId": 148021394076,
+      "artifactId": 16245553726,
+      "artifactName": "Win32-compile-evidence-af283",
+      "artifactBytes": 1510761,
+      "artifactSha256": "b3bdef0b5c6ea0bdfb5a068e933474cc9dc4e2e5fab935de38e8dadd6734bd36",
+      "expectedNativeResult": "COMPILE_ONLY_PASS",
+      "mode": "all",
+      "files": [
+        {
+          "path": "visual-studio.json",
+          "destination": "evidence/final/win32/visual-studio.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "win32-build-receipt.json",
+          "destination": "evidence/final/win32/win32-build-receipt.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "restore.binlog",
+          "destination": "evidence/final/win32/restore.binlog",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "native-win32.binlog",
+          "destination": "evidence/final/win32/native-win32.binlog",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "native-win32.log",
+          "destination": "evidence/final/win32/native-win32.log",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "StartMenu.exe.imports.txt",
+          "destination": "evidence/final/win32/StartMenu.exe.imports.txt",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "StartMenuDLL.dll.imports.txt",
+          "destination": "evidence/final/win32/StartMenuDLL.dll.imports.txt",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "StartMenuHelper32.dll.imports.txt",
+          "destination": "evidence/final/win32/StartMenuHelper32.dll.imports.txt",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "ClassicExplorer32.dll.imports.txt",
+          "destination": "evidence/final/win32/ClassicExplorer32.dll.imports.txt",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "skins-red",
+      "sourceCommit": "d1e0ca00ab4052326491591645edf252b2dba0fb",
+      "sourceTree": "b7afed80bf14cddc3e969b32780f8aeaf221903a",
+      "workflowHead": "d1e0ca00ab4052326491591645edf252b2dba0fb",
+      "runId": 48191547082,
+      "jobId": 147920384350,
+      "artifactId": 16232291431,
+      "artifactName": "Native-skin-regression-d1e0ca00ab4052326491591645edf252b2dba0fb",
+      "artifactBytes": 3884,
+      "artifactSha256": "ea859d03c0b7b9a9ad8e25ff657d1e4a2c2d2fcfeef63a608c3b670cdf33342f",
+      "expectedNativeResult": "FAIL",
+      "mode": "reports",
+      "files": [
+        {
+          "path": "skin-probe.json",
+          "destination": "evidence/witnesses/skins-red/skin-probe.json",
+          "bytes": null,
+          "sha256": "d47d13ddc5e081371e45b09ea4ac4ad41115f2e7a335072f7a5bab0fce1bbe74"
+        }
+      ]
+    },
+    {
+      "id": "skins-green",
+      "sourceCommit": "2e42c6938500cf23f0024e8844de156a03285e0b",
+      "sourceTree": "ed09c672d1a73a113b95e8afbaaa04c0d1711d6c",
+      "workflowHead": "2e42c6938500cf23f0024e8844de156a03285e0b",
+      "runId": 48192524816,
+      "jobId": 147923773130,
+      "artifactId": 16230774130,
+      "artifactName": "Native-skin-regression-2e42c6938500cf23f0024e8844de156a03285e0b",
+      "artifactBytes": 522519,
+      "artifactSha256": "ac92d810fd10d0b9012cdc3cbee2f0891d47188d25f1fde5da1222df4d2b29ab",
+      "expectedNativeResult": "PASS",
+      "mode": "reports",
+      "files": [
+        {
+          "path": "skin-probe.json",
+          "destination": "evidence/witnesses/skins-green/skin-probe.json",
+          "bytes": null,
+          "sha256": "d468590a81785fb5d571eed8a97725dfd6e822cd39d8c6a8f81da0f7285a2c3a"
+        }
+      ]
+    },
+    {
+      "id": "search-red",
+      "sourceCommit": "8bc49d5668f47eecd7f1bc03052b3bd15c2a2522",
+      "sourceTree": "344cf46dcae7ba5c082bfbd01e65ecefdbb766b3",
+      "runId": 48196496277,
+      "jobId": 147937575533,
+      "artifactId": 16234812136,
+      "artifactName": "Search-Enter-causal-witness-8bc49d5668f47eecd7f1bc03052b3bd15c2a2522",
+      "artifactBytes": 1141,
+      "artifactSha256": "f5104ac2b30d46be2a55b0222de49af293baa418b5b37ec286351a72547d4e43",
+      "expectedNativeResult": "FAIL",
+      "files": [
+        {
+          "path": "search-regression.json",
+          "destination": "evidence/witnesses/search-red/search-regression.json",
+          "bytes": 2317,
+          "sha256": "fdb54f82ff023c6627b1e0041588600be6e304b248df8e46cb2811d4660ead3f"
+        },
+        {
+          "path": "witness-observation.json",
+          "destination": "evidence/witnesses/search-red/witness-observation.json",
+          "bytes": 667,
+          "sha256": "037193ba526525fc61b9ada07c35e1733f439e4af1f3abf53eae08edd53ced63"
+        }
+      ],
+      "workflowHead": "8bc49d5668f47eecd7f1bc03052b3bd15c2a2522",
+      "mode": "reports"
+    },
+    {
+      "id": "search-green",
+      "sourceCommit": "25acec00588fc0c097c833becb7f141b2188006a",
+      "sourceTree": "50df9a4529d63a8e12f659789159d62d4f121168",
+      "runId": 48197061105,
+      "jobId": 147939497100,
+      "artifactId": 16235020983,
+      "artifactName": "Native-UI-evidence-25acec00588fc0c097c833becb7f141b2188006a",
+      "artifactBytes": 762022,
+      "artifactSha256": "3022d6029447eaa91634da219bc6d59608f1bf7f6149d7d112c8f40c8be74e10",
+      "expectedNativeResult": "PASS",
+      "files": [
+        {
+          "path": "search-regression.json",
+          "destination": "evidence/witnesses/search-green/search-regression.json",
+          "bytes": 1604,
+          "sha256": "ad7d075dfded9d71989b0b1eeb1ed92c00a997b8df6de96ea37e0ffc8042239d"
+        }
+      ],
+      "workflowHead": "25acec00588fc0c097c833becb7f141b2188006a",
+      "mode": "reports"
+    },
+    {
+      "id": "msaa-red",
+      "sourceCommit": "aab582276097b37680aefa34a1118068bd9f4afa",
+      "sourceTree": "cab4d0820a5a4bf17223de1a16267ecdbae6b0d7",
+      "runId": 48195880101,
+      "jobId": 147935411479,
+      "artifactId": 16233897575,
+      "artifactName": "MSAA-context-diagnostic-aab582276097b37680aefa34a1118068bd9f4afa",
+      "artifactBytes": 204430,
+      "artifactSha256": "500ba1850130fc11369c66532b6b0bbdd2e2fa2325c6e44708c8c3e7f3f8c8d7",
+      "expectedNativeResult": "FAIL",
+      "files": [
+        {
+          "path": "msaa-context.json",
+          "destination": "evidence/witnesses/msaa-red/msaa-context.json",
+          "bytes": 12941,
+          "sha256": "fff89cbc9048f8c187e511c52d65ae16fa9a80a5e37c883811fde5fc783ea9a9"
+        }
+      ],
+      "workflowHead": "aab582276097b37680aefa34a1118068bd9f4afa",
+      "mode": "reports"
+    },
+    {
+      "id": "git-green",
+      "sourceCommit": "e1677392edc8932369a29ff0bfe81739a58586b6",
+      "sourceTree": "ade51be7a9cde316b0777d7f8c2d95ac371ba844",
+      "runId": 48201351615,
+      "jobId": 147954183578,
+      "artifactId": 16236496578,
+      "artifactName": "MSAA-git-diagnostic-e1677392edc8932369a29ff0bfe81739a58586b6",
+      "artifactBytes": 1755,
+      "artifactSha256": "adbcf46a5af60ee7d412e3f86b00e615bb72ab62341e02e53d0b8416340ba673",
+      "expectedNativeResult": "PASS",
+      "files": [
+        {
+          "path": "accessibility-regression.json",
+          "destination": "evidence/witnesses/git-green/accessibility-regression.json",
+          "bytes": 2022,
+          "sha256": "1d60aa62e6208c2fe8c08dcc528e1a5ba103b76abb0b7cd23c0d8efd58fa4735"
+        },
+        {
+          "path": "git-observations.json",
+          "destination": "evidence/witnesses/git-green/git-observations.json",
+          "bytes": 29678,
+          "sha256": "2aefc3b59605ab1c55ce6e53fbd9d2b62885a717ae45b99d04f59ea569cfb413"
+        },
+        {
+          "path": "native-teardown.csv",
+          "destination": "evidence/witnesses/git-green/native-teardown.csv",
+          "bytes": 3300,
+          "sha256": "d07053f46bca26bf1a2d9b134f2b1dab67b316c613fcaf593aaaec21ada6c6c6"
+        }
+      ],
+      "workflowHead": "e1677392edc8932369a29ff0bfe81739a58586b6",
+      "mode": "reports"
+    },
+    {
+      "id": "lifetime-red",
+      "sourceCommit": "5feefcba48965cd597ee505f4318dcc1d6666ab7",
+      "sourceTree": "df9217b05394b70e64c135430b205578a6fd01b4",
+      "runId": 48206158916,
+      "jobId": 147970456422,
+      "artifactId": 16239300894,
+      "artifactName": "Command-lifetime-witness-5feefcba48965cd597ee505f4318dcc1d6666ab7",
+      "artifactBytes": 2089768,
+      "artifactSha256": "f9545765cc2ee88a8366bfec46b7b944a304c6a9a0d1a0af3aa0e8b653ade107",
+      "expectedNativeResult": "FAIL",
+      "files": [
+        {
+          "path": "command-lifetime/split-regression.json",
+          "destination": "evidence/witnesses/lifetime-red/command-lifetime/split-regression.json",
+          "bytes": 11686,
+          "sha256": "18fbf86bb36c51022d357657632b7b9f975ec729162edfd696e971ff50efca4a"
+        },
+        {
+          "path": "command-lifetime/command-lifetime-observation.json",
+          "destination": "evidence/witnesses/lifetime-red/command-lifetime/command-lifetime-observation.json",
+          "bytes": 34664,
+          "sha256": "0b1d8e04c85faa58c7e780f6a614b1fbd632397f89d27386b99d32475bd601c6"
+        },
+        {
+          "path": "command-lifetime/command-lifetime.csv",
+          "destination": "evidence/witnesses/lifetime-red/command-lifetime/command-lifetime.csv",
+          "bytes": 5208,
+          "sha256": "61fd1ad3968c7655571c61e138f357b86bdd2324a863740cbebee729ac5c3582"
+        }
+      ],
+      "workflowHead": "5feefcba48965cd597ee505f4318dcc1d6666ab7",
+      "mode": "reports"
+    },
+    {
+      "id": "host-green",
+      "sourceCommit": "af197f5dc5b6ddf50bb2f64c4417536db4718d85",
+      "sourceTree": "25101558f3e9fb39f800b7a581a409684704b8e9",
+      "runId": 48209831536,
+      "jobId": 147982918086,
+      "artifactId": 16239948032,
+      "artifactName": "Session-host-witness-af197f5dc5b6ddf50bb2f64c4417536db4718d85",
+      "artifactBytes": 2091048,
+      "artifactSha256": "66aed70c62b1e1a832dae2dc20338f8316a69b3a21d83fdae8a33a8af3738e27",
+      "expectedNativeResult": "PASS",
+      "files": [
+        {
+          "path": "session-host/split-regression.json",
+          "destination": "evidence/witnesses/host-green/session-host/split-regression.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "session-host/command-lifetime-observation.json",
+          "destination": "evidence/witnesses/host-green/session-host/command-lifetime-observation.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "session-host/command-lifetime.csv",
+          "destination": "evidence/witnesses/host-green/session-host/command-lifetime.csv",
+          "bytes": null,
+          "sha256": null
+        }
+      ],
+      "workflowHead": "af197f5dc5b6ddf50bb2f64c4417536db4718d85",
+      "mode": "reports"
+    },
+    {
+      "id": "handles-red",
+      "sourceCommit": "e2d0b1626eb92a6aa9b0fd6913f4448f8b2ac901",
+      "sourceTree": "a2cc51b3cb9a1c8445bdfd815ea06e2eb865a0c7",
+      "workflowHead": "e2d0b1626eb92a6aa9b0fd6913f4448f8b2ac901",
+      "runId": 48206538524,
+      "jobId": 147971854807,
+      "artifactId": 16238837769,
+      "artifactName": "Native-command-handles-evidence",
+      "artifactBytes": 1996829,
+      "artifactSha256": "c1f0e0498bedfad6634d1160aa15ad1439df23455161668f161072b1d888f9a0",
+      "expectedNativeResult": "FAIL",
+      "mode": "reports",
+      "files": [
+        {
+          "path": "command-handles/command-handles.json",
+          "destination": "evidence/witnesses/handles-red/command-handles/command-handles.json",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "handles-green",
+      "sourceCommit": "3675e543bb8adc6192c51eca0a8c488a8be462ab",
+      "sourceTree": "3fad31d2c3b49748d65eaf01aa1b026e90c6c755",
+      "workflowHead": "3675e543bb8adc6192c51eca0a8c488a8be462ab",
+      "runId": 48208544166,
+      "jobId": 147978563204,
+      "artifactId": 16240020937,
+      "artifactName": "Native-command-handles-evidence",
+      "artifactBytes": 1970557,
+      "artifactSha256": "2ba9f60b2cb1c303ea2057e05575902a807dd0381d45e18ee4435721daa72ebc",
+      "expectedNativeResult": "PASS",
+      "mode": "reports",
+      "files": [
+        {
+          "path": "command-handles/command-handles.json",
+          "destination": "evidence/witnesses/handles-green/command-handles/command-handles.json",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "upstream-compatibility",
+      "sourceCommit": "ec0b582bbf1a573ea815902b32590935c8775b9c",
+      "sourceTree": "13ec3f2a8536b5f9fa80d65bf9eede13c6f93827",
+      "workflowHead": "ec0b582bbf1a573ea815902b32590935c8775b9c",
+      "runId": 48219781236,
+      "jobId": 148016754740,
+      "artifactId": 16244378264,
+      "artifactName": "Native-upstream-skin-compatibility-ec0b582bbf1a573ea815902b32590935c8775b9c",
+      "artifactBytes": 14931,
+      "artifactSha256": "d4333c3b5bcaa91b6851ac0c37c681c69ea448902637c7d82c26d59d48136328",
+      "expectedNativeResult": "PASS_DIAGNOSTIC_OVER_2304_BASELINE",
+      "mode": "all",
+      "files": [
+        {
+          "path": "upstream-skin-probe.json",
+          "destination": "evidence/witnesses/upstream-compatibility/upstream-skin-probe.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "upstream-skin-build-receipt.json",
+          "destination": "evidence/witnesses/upstream-compatibility/upstream-skin-build-receipt.json",
+          "bytes": null,
+          "sha256": null
+        },
+        {
+          "path": "diagnostic-dll.imports.txt",
+          "destination": "evidence/witnesses/upstream-compatibility/diagnostic-dll.imports.txt",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    },
+    {
+      "id": "previous-ui",
+      "sourceCommit": "d0667a1c1bcf2f572fb766941e9fefabd6779681",
+      "sourceTree": "039a1e773b309aa5c59160f5c9d7dcbb498084dd",
+      "workflowHead": "d0667a1c1bcf2f572fb766941e9fefabd6779681",
+      "runId": 48207027818,
+      "jobId": 147973397224,
+      "artifactId": 16238659188,
+      "artifactName": "Native-UI-evidence-d0667a1c1bcf2f572fb766941e9fefabd6779681",
+      "artifactBytes": 1000758,
+      "artifactSha256": "8734b50402e44ea8dd5c0a862f514fa3b171e15a3ff276732ab35f833ad657fb",
+      "expectedNativeResult": "PASS_FOR_ITS_EARLIER_SOURCE_ONLY",
+      "mode": "comparison",
+      "files": [
+        {
+          "path": "native-search-resource.png",
+          "destination": "comparison/previous-native-search-resource.png",
+          "bytes": null,
+          "sha256": null
+        }
+      ]
+    }
+  ]
+}
