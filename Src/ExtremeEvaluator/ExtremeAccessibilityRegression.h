@@ -163,6 +163,7 @@ static int RunAccessibilityRegression(const fs::path &reportPath)
     ExtremeRegistryFixture::SavedKey savedSettings(L"Software\\OpenShell\\StartMenu\\Settings");
     ExtremeRegistryFixture::SavedKey savedRoot(L"Software\\OpenShell\\StartMenu");
     ExtremeRegistryFixture::SavedKey savedShared(L"Software\\OpenShell\\OpenShell\\Settings");
+    ExtremeRegistryFixture::SavedKey savedSharedRoot(L"Software\\OpenShell\\OpenShell");
     PrepareFixtures();
     std::ostringstream cases,failures;
     int caseCount=0,failureCount=0;
@@ -234,6 +235,7 @@ static int RunAccessibilityRegression(const fs::path &reportPath)
     bool restored=savedSettings.Restore();
     restored=savedRoot.Restore() && restored;
     restored=savedShared.Restore() && restored;
+    restored=savedSharedRoot.Restore() && restored;
     if (!restored)
     {
         if (failureCount++) failures<<',';
