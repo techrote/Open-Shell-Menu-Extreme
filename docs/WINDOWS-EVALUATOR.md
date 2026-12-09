@@ -33,12 +33,13 @@ Opening a file or command through a menu inside Sandbox acts on the sandbox, not
 | Native MSBuild success | The specified C++/ATL sources and resource DLLs compile under the recorded VS/MSVC/SDK versions. | Compilation does not prove menu behavior or shell recovery. |
 | Native search/preset contracts | The extracted production algorithms and Windows NLS behavior pass their named fixtures. | They do not replace interactive keyboard, accessibility or real-catalogue checks. |
 | Package contract fixtures | Source mismatch, content mutation, traversal paths, duplicate paths, missing guard and updater inclusion are rejected. | Hash manifests detect drift; this personal package is unsigned. |
-| Direct module refusal | The actual marked menu and Explorer DLLs reject loading in an unauthorized PowerShell process with error 1114; both settings registry trees remain unchanged. | An accidental-launch check in disposable CI, not a tamper-proof security boundary. |
-| Native skin probe | The real skin loader accepts the generated resources and reports each result. | Resource loading alone does not prove visual composition. |
+| Direct module refusal | The actual marked menu, Explorer and StartMenuHelper DLLs reject loading in an unauthorized PowerShell process with error 1114; the inspected settings registry trees remain unchanged. | An accidental-launch check in disposable CI, not a tamper-proof security boundary. |
+| Native skin probe | The real skin loader checks generated resources, reused-object cache transitions and repeated successful/failed load cleanup. | Bounded native resource tests do not establish physical shell lifetime or visual composition. |
+| Native interaction regressions | Six replacement-query/Enter cases and nine workspace staging, cancellation, save, reopen and policy-lock cases drive actual native controls. | Posted Win32 input and MSAA selection do not establish physical keyboard or screen-reader acceptance. |
 | Native UI captures | The supplied windows rendered; the source, dimensions, DPI, hashes and environment are recorded. | Hosted CI runs Windows Server, not the owner's Windows 11 desktop. |
 | Physical shell protocol | Only an explicit completed record establishes installation, logon, exit, crash and uninstall behavior. | This remains pending until the snapshot-VM and owner gates pass. |
 
-Capture-Evaluator.ps1 rejects a failed native exit, a mismatched source receipt, an incomplete matrix, missing images and plainly blank renderings. It checks PNG/BMP dimensions and hashes instead of treating a screenshot filename as proof. A final visual review still has to judge alignment, readability, color and clipping.
+Capture-Evaluator.ps1 rejects a failed native exit, a mismatched source receipt, an incomplete matrix, missing images and plainly blank renderings. It runs the skin, capture, search and workspace suites independently so one failed suite does not hide results from the others. Every suite must pass for the final check to pass. It checks PNG/BMP dimensions and hashes instead of treating a screenshot filename as proof. A final visual review still has to judge alignment, readability, color and clipping.
 
 CI captures are actual GDI-rendered application windows, not browser mockups. A menu's forced/requested DPI in a capture is a layout test. It is not evidence of a real monitor DPI change, cross-monitor motion or hotplug behavior. Record those separately using PHYSICAL-SHELL-QUALIFICATION.md.
 
@@ -78,7 +79,7 @@ Explicit upstream help/documentation links remain available as user actions. The
 
 ## Settings, recovery and rollback
 
-The evaluator writes settings only inside the disposable environment. It does not import or export the host's production registry. Layout presets apply through the native settings contract and leave locked/policy-controlled settings protected; an existing production installation is not a migration fixture by accident.
+The evaluator writes settings only inside the disposable environment. The comparison capture and interaction regressions snapshot the values in their exact menu, Explorer or shared settings keys and restore them after their child processes retire. Restoration includes values that were originally absent and is recorded as `fixtureValuesRestored`; empty keys may remain. This protects choices made earlier in the same Sandbox session and is not a backup of the full registry tree. It does not import or export the host's production registry. Layout presets apply through the native settings contract and leave locked/policy-controlled settings protected; an existing production installation is not a migration fixture by accident.
 
 Close the evaluator and the sandbox to roll back an evaluation. Do not copy the package binaries into an installed Open-Shell directory, remove the marker or run installer batch files on the daily machine.
 

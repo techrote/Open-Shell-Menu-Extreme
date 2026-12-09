@@ -435,10 +435,22 @@ static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
 #include "ExtremePresetRegression.h"
 #include "ExtremeAccessibilityProbe.h"
 
+struct MenuWindows { DWORD process;std::vector<HWND> windows; };
+static BOOL CALLBACK CollectMenuWindows(HWND window,LPARAM parameter)
+{
+    auto &query=*reinterpret_cast<MenuWindows*>(parameter);
+    DWORD process=0;GetWindowThreadProcessId(window,&process);
+    wchar_t name[80]={};GetClassNameW(window,name,_countof(name));
+    if(process==query.process && IsWindowVisible(window) && wcscmp(name,L"OpenShell.CMenuContainer")==0)
+        query.windows.push_back(window);
+    return TRUE;
+}
+
 struct MenuAction
 {
     DWORD process;
     const wchar_t *name;
+    HWND window=NULL;
     bool done=false;
     std::wstring observed;
 };
@@ -461,39 +473,68 @@ static BOOL CALLBACK ActivateMenuItem(HWND window,LPARAM parameter)
             if(label && query.observed.size()<8192) { query.observed+=L" | ";query.observed+=label; }
             if(label) SysFreeString(label);
             if(!match) continue;
-            accessible->accSelect(SELFLAG_TAKEFOCUS,child);
-            query.done=SUCCEEDED(accessible->accDoDefaultAction(child));
+            HRESULT selected=accessible->accSelect(SELFLAG_TAKEFOCUS,child);
+            VARIANT state={};
+            if(SUCCEEDED(selected) && SUCCEEDED(accessible->get_accState(child,&state)) && state.vt==VT_I4)
+            {
+                DWORD flags=static_cast<DWORD>(state.lVal);
+                query.done=(flags&(STATE_SYSTEM_FOCUSED|STATE_SYSTEM_HASPOPUP))==(STATE_SYSTEM_FOCUSED|STATE_SYSTEM_HASPOPUP)
+                    && (flags&(STATE_SYSTEM_INVISIBLE|STATE_SYSTEM_UNAVAILABLE))==0;
+                if(query.done) query.window=window;
+            }
+            VariantClear(&state);
             break;
         }
     accessible->Release();
     return query.done?FALSE:TRUE;
 }
 
-static void OpenNativeItem(const Child &child,const wchar_t *name)
+static HWND OpenNativeItem(const Child &child,const wchar_t *name)
 {
+    MenuWindows before={child.pid,{}};
+    EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&before));
     ULONGLONG start=GetTickCount64();
     std::wstring lastSeen;
+    HWND selected=NULL;
     while(GetTickCount64()-start<15000)
     {
         MenuAction action={child.pid,name};
         EnumWindows(ActivateMenuItem,reinterpret_cast<LPARAM>(&action));
         lastSeen=std::move(action.observed);
-        if(action.done) { Sleep(350);return; }
-        Require(WaitForSingleObject(child.process,50)!=WAIT_OBJECT_0,"Native menu exited during submenu navigation.");
+        if(action.done) { selected=action.window;break; }
+        Require(WaitForSingleObject(child.process,50)!=WAIT_OBJECT_0,"Native menu exited during submenu selection.");
     }
-    throw std::runtime_error("Native accessible submenu item was not available: "+ExtremeEvidence::Utf8(name)
-        +"; observed native entries:"+ExtremeEvidence::Utf8(lastSeen.c_str()));
-}
-
-struct MenuWindows { DWORD process;std::vector<HWND> windows; };
-static BOOL CALLBACK CollectMenuWindows(HWND window,LPARAM parameter)
-{
-    auto &query=*reinterpret_cast<MenuWindows*>(parameter);
-    DWORD process=0;GetWindowThreadProcessId(window,&process);
-    wchar_t name[80]={};GetClassNameW(window,name,_countof(name));
-    if(process==query.process && IsWindowVisible(window) && wcscmp(name,L"OpenShell.CMenuContainer")==0)
-        query.windows.push_back(window);
-    return TRUE;
+    if(!selected)
+        throw std::runtime_error("Native accessible submenu item was not available: "+ExtremeEvidence::Utf8(name)
+            +"; observed native entries:"+ExtremeEvidence::Utf8(lastSeen.c_str()));
+    // MSAA identifies and focuses the real folder; ordinary window dispatch opens
+    // it after its accessibility COM callback has returned. Forward respects RTL
+    // and split-folder behavior. No screen coordinates or command execution.
+    DWORD owner=0;GetWindowThreadProcessId(selected,&owner);
+    Require(owner==child.pid && IsWindowVisible(selected),"Selected native folder window is no longer available.");
+    WPARAM forward=(GetWindowLongPtrW(selected,GWL_EXSTYLE)&WS_EX_LAYOUTRTL)?VK_LEFT:VK_RIGHT;
+    LPARAM keyData=1|(static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(forward),MAPVK_VK_TO_VSC))<<16)|(1L<<24);
+    Require(PostMessageW(selected,WM_KEYDOWN,forward,keyData)!=FALSE,"Cannot post native folder navigation.");
+    Require(PostMessageW(selected,WM_KEYUP,forward,keyData|(1LL<<30)|(1LL<<31))!=FALSE,"Cannot finish native folder navigation.");
+    start=GetTickCount64();
+    while(GetTickCount64()-start<15000)
+    {
+        MenuWindows after={child.pid,{}};
+        EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&after));
+        for(HWND candidate:after.windows)
+            if(std::find(before.windows.begin(),before.windows.end(),candidate)==before.windows.end())
+            {
+                IAccessible *accessible=NULL;
+                long count=0;
+                bool ready=SUCCEEDED(AccessibleObjectFromWindow(candidate,OBJID_CLIENT,IID_IAccessible,
+                    reinterpret_cast<void**>(&accessible))) && accessible
+                    && SUCCEEDED(accessible->get_accChildCount(&count)) && count>0;
+                if(accessible) accessible->Release();
+                if(ready) { Sleep(150);return candidate; }
+            }
+        Require(WaitForSingleObject(child.process,50)!=WAIT_OBJECT_0,"Native menu exited during submenu opening.");
+    }
+    throw std::runtime_error("Native folder navigation did not expose a new accessible submenu: "+ExtremeEvidence::Utf8(name));
 }
 
 static BOOL CALLBACK DismissTooltip(HWND window,LPARAM parameter)
@@ -530,8 +571,15 @@ struct Scenario
 
 static int CaptureMatrix(const fs::path &output)
 {
+    Require(ExtremeEvaluation::IsDisposableMachine(),"Native capture requires a disposable environment.");
     Require(output.is_absolute(),"Evidence path must be absolute.");
     fs::create_directories(output);
+    ExtremeRegistryFixture::SavedKey savedMenu(L"Software\\OpenShell\\StartMenu\\Settings");
+    ExtremeRegistryFixture::SavedKey savedMenuRoot(L"Software\\OpenShell\\StartMenu");
+    ExtremeRegistryFixture::SavedKey savedExplorer(L"Software\\OpenShell\\ClassicExplorer\\Settings");
+    ExtremeRegistryFixture::SavedKey savedExplorerRoot(L"Software\\OpenShell\\ClassicExplorer");
+    ExtremeRegistryFixture::SavedKey savedShared(L"Software\\OpenShell\\OpenShell\\Settings");
+    ExtremeRegistryFixture::SavedKey savedSharedRoot(L"Software\\OpenShell\\OpenShell");
     PrepareFixtures();
     ParkedPointer parkedPointer;
     std::vector<Scenario> scenarios;
@@ -595,11 +643,10 @@ static int CaptureMatrix(const fs::path &output)
             if (scenario.submenu)
             {
                 OpenNativeItem(child,L"Programs");
-                OpenNativeItem(child,scenario.submenu);
+                window=OpenNativeItem(child,scenario.submenu);
                 cascade.process=child.pid;
                 EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&cascade));
                 Require(cascade.windows.size()>=3,"Native submenu cascade did not open completely.");
-                window=cascade.windows.front();
                 if(wcscmp(scenario.submenu,L"Empty category")==0)
                     emptyAccessibleState=RequireUnavailableNativeEntry(child,window);
             }
@@ -643,6 +690,7 @@ static int CaptureMatrix(const fs::path &output)
                 <<",\"menuTextSizePt\":"<<(scenario.type==2?12:(scenario.type==0 || (scenario.type<0 && scenario.theme==0)?9:10))
                 <<",\"selectedFixture\":"<<ExtremeEvidence::Quote(selectedItem.c_str())
                 <<",\"emptyAccessibleState\":"<<emptyAccessibleState
+                <<",\"submenuInput\":"<<ExtremeEvidence::Quote(scenario.submenu?"MSAA focus then posted forward key":"none")
                 <<",\"positionedForCapture\":true,\"captureBounds\":\"DWM visible frame where available; physical pixels; GetWindowRect fallback\""
                 <<",\"startupMilliseconds\":"<<startup<<",\"gdiObjects\":"<<gdi<<",\"userObjects\":"<<users<<"}";
         }
@@ -653,8 +701,20 @@ static int CaptureMatrix(const fs::path &output)
                 <<",\"processExitCodeBeforeRetirement\":"<<exitCode<<",\"adverseCapture\":"<<ExtremeEvidence::Quote(adversePath.c_str())<<"}";
         }
     }
+    bool restored=savedMenu.Restore();
+    restored=savedMenuRoot.Restore() && restored;
+    restored=savedExplorer.Restore() && restored;
+    restored=savedExplorerRoot.Restore() && restored;
+    restored=savedShared.Restore() && restored;
+    restored=savedSharedRoot.Restore() && restored;
+    if(!restored)
+    {
+        if(failed++) failures<<',';
+        failures<<"{\"scenario\":\"fixture-cleanup\",\"reason\":\"Disposable capture settings values could not be restored.\"}";
+    }
     std::ostringstream report;
     report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
+        <<",\"fixtureValuesRestored\":"<<(restored?"true":"false")
         <<",\"qualification\":\"automated native Windows runner capture; physical shell qualification pending\","
         <<"\"dpiMechanism\":\"Open-Shell OverrideDPI; not a change to Windows display scaling\","
         <<"\"expectedCaptures\":"<<scenarios.size()<<",\"captures\":["<<captures.str()<<"],\"failures\":["<<failures.str()<<"]}";

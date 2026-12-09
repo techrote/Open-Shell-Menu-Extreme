@@ -164,6 +164,11 @@ try {
         if ($probe.schemaVersion -ne 1 -or @($probe.failures).Count) { throw 'Native skin probe failed its report contract.' }
         if ($probe.resultCount -ne 480 -or @($probe.results).Count -ne 480 -or @($probe.results | Where-Object { !$_.loaded -or !$_.contractPassed }).Count) { throw 'The native loader did not pass every required skin/resource contract.' }
         if (!$probe.lifetime.contractPassed -or !$probe.lifetime.samplesValid -or $probe.lifetime.repeatedGrowth -or $probe.lifetime.measuredRounds -ne 3 -or $probe.lifetime.totalLoads -ne 1344 -or $probe.lifetime.loadFailures) { throw 'Native repeated skin load/reset lifetime did not pass.' }
+        $cache = $probe.cacheTransitions
+        if ($cache.resultCount -ne 54 -or @($cache.results).Count -ne 54 -or $cache.failureCount -ne 0 -or !$cache.contractPassed -or @($cache.results | Where-Object { !$_.loaded -or !$_.contractPassed }).Count) { throw 'Native same-object skin cache transitions did not pass all 54 cases.' }
+        $mask = $probe.invalidMask
+        if (!$mask.fixturePatched -or !$mask.baseBitmapVerified -or !$mask.missingMaskVerified -or !$mask.warmupFailedAsExpected -or $mask.iterations -ne 64 -or $mask.expectedFailures -ne 64 -or !$mask.cleanupSucceeded -or !$mask.contractPassed -or $mask.stage -cne 'completed' -or $mask.errorCode -ne 0) { throw 'Native invalid-mask recovery did not verify, reject and clean its 64 fixture loads.' }
+        if ($mask.allowedGdiGrowth -ne 4 -or $mask.gdiBefore -lt 0 -or $mask.gdiAfter -lt 0 -or ([long]$mask.gdiAfter - [long]$mask.gdiBefore) -ne [long]$mask.gdiDelta -or $mask.gdiDelta -gt $mask.allowedGdiGrowth) { throw 'Native invalid-mask recovery exceeded or misstated the bounded GDI growth contract.' }
     }
     Invoke-QualificationGate -Name 'captures' -Body {
         $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
@@ -171,7 +176,7 @@ try {
         Assert-ReportSource -Report $report -Name 'capture-report.json'
         if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
         if ($report.schemaVersion -ne 1) { throw 'Unsupported native capture report schema.' }
-        if (@($report.failures).Count -or $report.expectedCaptures -ne 28 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
+        if (@($report.failures).Count -or $report.expectedCaptures -ne 28 -or @($report.captures).Count -ne $report.expectedCaptures -or !$report.fixtureValuesRestored) { throw 'Native capture matrix is incomplete or failed to restore fixture settings.' }
         Add-Type -AssemblyName System.Drawing
         $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
@@ -213,7 +218,7 @@ try {
         Assert-ReportSource -Report $search -Name 'search-regression.json'
         $qualification.searchScenarios = @($search.scenarios).Count
         if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
-        if ($search.schemaVersion -ne 1 -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or failed.' }
+        if ($search.schemaVersion -ne 1 -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count -or !$search.fixtureValuesRestored) { throw 'Native search regression report is incomplete, failed or did not restore fixture settings.' }
         foreach ($scenario in $search.scenarios) {
             if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
                 throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
@@ -258,6 +263,8 @@ try {
         markedDllGuardChecked=$true
         nativeSkinProbePassed=$qualification.gates.skins
         nativeSkinLifetimePassed=$qualification.gates.skins
+        nativeSkinCacheTransitionsPassed=$qualification.gates.skins
+        nativeInvalidMaskRecoveryPassed=$qualification.gates.skins
         nativeCaptureMatrixPassed=$qualification.gates.captures
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios

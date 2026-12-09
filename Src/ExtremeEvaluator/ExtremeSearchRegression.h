@@ -4,6 +4,7 @@
 #pragma once
 #include <oleacc.h>
 #include <iterator>
+#include "ExtremeRegistryFixture.h"
 #pragma comment(lib,"Oleacc.lib")
 #pragma comment(lib,"OleAut32.lib")
 
@@ -149,6 +150,9 @@ static int RunSearchRegression(const fs::path &reportPath)
     Require(ExtremeEvaluation::IsDisposableMachine(),"Search regression requires a disposable environment.");
     Require(reportPath.is_absolute(),"Search report path must be absolute.");
     fs::create_directories(reportPath.parent_path());
+    ExtremeRegistryFixture::SavedKey savedSettings(L"Software\\OpenShell\\StartMenu\\Settings");
+    ExtremeRegistryFixture::SavedKey savedRoot(L"Software\\OpenShell\\StartMenu");
+    ExtremeRegistryFixture::SavedKey savedShared(L"Software\\OpenShell\\OpenShell\\Settings");
     PrepareFixtures();
     fs::path runDirectory=ProbeRoot()/(std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
     Require(fs::create_directories(runDirectory),"Search probe directory must be fresh.");
@@ -229,14 +233,19 @@ static int RunSearchRegression(const fs::path &reportPath)
     fs::remove(programDirectory/(std::wstring(kAlpha)+L".lnk"));
     fs::remove(programDirectory/(std::wstring(kBeta)+L".lnk"));
     fs::remove(programDirectory);
+    bool cleanup=savedSettings.Restore();
+    cleanup=savedRoot.Restore() && cleanup;
+    cleanup=savedShared.Restore() && cleanup;
+    if (!cleanup)
     {
-        RegistryKey settings(L"Software\\OpenShell\\StartMenu\\Settings");
-        WriteDword(settings.key,L"SearchDelay",100);
+        if (failureCount++) failures<<',';
+        failures<<"{\"scenario\":\"fixture-cleanup\",\"reason\":\"Disposable registry fixture restoration failed.\"}";
     }
     std::ostringstream report;
     report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
         <<",\"qualification\":\"native menu with Win32 input and MSAA result selection; not physical keyboard or shell acceptance\""
-        <<",\"expectedScenarios\":6,\"scenarios\":["<<cases.str()<<"],\"failures\":["<<failures.str()<<"]}";
+        <<",\"expectedScenarios\":6,\"fixtureValuesRestored\":"<<(cleanup?"true":"false")
+        <<",\"scenarios\":["<<cases.str()<<"],\"failures\":["<<failures.str()<<"]}";
     Require(ExtremeEvidence::Write(reportPath.c_str(),report.str()),"Cannot save native search report.");
     return failureCount?1:0;
 }

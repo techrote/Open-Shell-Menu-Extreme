@@ -1,6 +1,8 @@
 # Native menu contracts
 
-The two standalone model executables exercise the same additive headers included by the Windows menu. They do not load Explorer, write registry values or launch applications. The separate native evaluator regressions below operate real controls and synthetic settings inside the required disposable environment. None establishes physical shell acceptance.
+These executables exercise the same additive headers included by the Windows menu.
+They do not load Explorer, write a registry key, launch an application, or establish
+physical shell acceptance.
 
 ## Search matching
 
@@ -66,8 +68,10 @@ Sandbox/hosted-CI environment.
 This is an automated Win32/MSAA interaction test. It does not substitute for
 physical keyboard input, slow third-party providers, search indexing or actual
 Explorer shell lifecycle qualification. A report must have the expected source
-commit, six passed scenarios and an empty failures array before it is counted as
-evidence.
+commit, six passed scenarios, an empty failures array and `fixtureValuesRestored`
+set to true before it is counted as evidence. The search probe restores the exact
+previous menu/shared settings values after its child processes retire; it does
+not replace the previous typing delay with a fixed default.
 
 ## Native workspace-session regression
 

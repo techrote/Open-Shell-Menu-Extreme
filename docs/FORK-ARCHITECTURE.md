@@ -23,7 +23,11 @@ Workspace presets own a bounded list of existing integer/boolean settings. A com
 
 The native settings session remains responsible for persistence. OK uses upstream registry/XML serialization. Cancel with discard restores the session's recorded values and flags. No second configuration database, import engine or automatic migration is introduced. New search delay uses the upstream 100 ms default and bounds effective values to 10–1000 ms.
 
-The evaluator seeds synthetic settings only inside its disposable Windows environment. Its marked StartMenu route skips legacy profile import. Real historical settings migration remains a snapshot-VM qualification requirement; source preservation does not substitute for that test.
+The evaluator seeds synthetic settings only inside its disposable Windows environment. Its marked StartMenu route skips legacy profile import. Capture and interaction fixtures preserve the exact prior values of their settings keys and require verified restoration before passing. Real historical settings migration remains a snapshot-VM qualification requirement; source preservation does not substitute for that test.
+
+## Native skin corrections
+
+Two demonstrated upstream defects receive five added lines in `SkinManager.cpp`: the cache identity now includes the requested layout and resource-loading flag, and a base bitmap is freed if its mask cannot be loaded before ownership transfers. Controlled native before/after evidence is documented in [extreme-appearance.md](extreme-appearance.md). The skin format, renderer and successful-load ownership rules remain upstream.
 
 ## Search lifecycle
 
