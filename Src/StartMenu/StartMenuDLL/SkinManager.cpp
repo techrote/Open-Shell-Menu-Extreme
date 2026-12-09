@@ -960,6 +960,8 @@ MenuBitmap MenuSkin::LoadSkinBitmap( HMODULE hMod, int index, int maskIndex, COL
 		}
 		if (!bmpMask)
 		{
+			// UXUI-Extreme: the base bitmap has not yet been transferred to an owner.
+			if (bmp) DeleteObject(bmp);
 			res=bmpMask;
 			return res;
 		}
@@ -3106,6 +3108,9 @@ bool MenuSkin::LoadMenuSkin( const wchar_t *fname, const wchar_t *variation, con
 	};
 
 	unsigned int skinHash=CalcFNVHash(settings,sizeof(settings));
+	// UXUI-Extreme: layout and resource requests require distinct parsed cache entries.
+	const int loadContract[]={static_cast<int>(skinType),static_cast<int>(flags&LOADMENU_RESOURCES)};
+	skinHash=CalcFNVHash(loadContract,sizeof(loadContract),skinHash);
 	if (variation)
 		skinHash=CalcFNVHash(variation,skinHash);
 
