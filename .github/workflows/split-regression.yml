@@ -1,0 +1,95 @@
+# UXUI-Extreme: temporary bounded native split diagnostic; exclude from product integration.
+name: Extreme split native diagnostic
+
+on:
+  push:
+    branches: [renaissance/desktop-interface-001-split-regression]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extreme-split-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact diagnostic source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build source-matched evaluator without registration
+        id: build
+        shell: pwsh
+        run: ./tools/windows/Build-Evaluator.ps1
+      - name: Preserve the complete existing qualification matrix
+        if: steps.build.outcome == 'success'
+        shell: pwsh
+        run: ./tools/windows/Capture-Evaluator.ps1 -PackageRoot ./artifacts/evaluator -OutputRoot ./artifacts/ui-captures -ExpectedSource ((git rev-parse HEAD).Trim())
+      - name: Exercise actual native split states and keyboard controls
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = [IO.Path]::GetFullPath('./artifacts/split-captures')
+          New-Item -ItemType Directory -Force $output | Out-Null
+          $reportPath = Join-Path $output 'split-regression.json'
+          $package = (Resolve-Path './artifacts/evaluator').Path
+          $source = (git rev-parse HEAD).Trim()
+          $psi = [Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
+          $psi.Arguments = '--split-regression "' + $reportPath + '"'
+          $psi.WorkingDirectory = $package
+          $psi.UseShellExecute = $false
+          $psi.EnvironmentVariables['OPEN_SHELL_EXTREME_EVIDENCE'] = $output
+          $process = [Diagnostics.Process]::Start($psi)
+          try {
+            if (!$process.WaitForExit(180000)) { $process.Kill(); throw 'Native split diagnostic exceeded three minutes.' }
+            $exit = $process.ExitCode
+          } finally { $process.Dispose() }
+          if (!(Test-Path -LiteralPath $reportPath)) { throw 'Native split report is missing.' }
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          Write-Host ('EXTREME_SPLIT_REPORT_JSON:' + ($report | ConvertTo-Json -Depth 32 -Compress))
+          if ($report.sourceCommit -cne $source) { throw 'Native split report is not source matched.' }
+          if ($exit -ne 0 -or @($report.failures).Count -ne 0) { throw 'Native split interactions failed; retain all adverse evidence.' }
+          if ($report.expectedScenarios -ne 4 -or @($report.scenarios).Count -ne 4 -or $report.expectedCaptures -ne 16 -or @($report.captures).Count -ne 16) { throw 'Incomplete native split matrix.' }
+          if (!$report.fixtureValuesRestored -or !$report.fixtureFilesRemoved -or !$report.pointerRestored) { throw 'Native split fixture cleanup failed.' }
+          $names = @('split-workshop-classic1-gradient','split-foundry-classic2-gradient','split-slate-win7-flat','split-workshop-win7-system')
+          $flags = @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','defaultActionObserved','nativeChildClosed','passed')
+          $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+          foreach ($case in $report.scenarios) {
+            if ($case.scenario -cnotin $names -or !$seen.Add($case.scenario)) { throw 'Unexpected or duplicate native split scenario.' }
+            foreach ($flag in $flags) { if ($case.$flag -ne $true) { throw "Split state failed: $($case.scenario) / $flag" } }
+          }
+          Add-Type -AssemblyName System.Drawing
+          $images = @()
+          foreach ($case in $names) {
+            foreach ($state in @('normal','label','arrow','cascade')) {
+              $matches = @($report.captures | Where-Object { $_.scenario -ceq $case -and $_.state -ceq $state })
+              if ($matches.Count -ne 1) { throw "Missing or duplicate native split capture: $case / $state" }
+              $capture = $matches[0]
+              $expectedName = "$case-$state.png"
+              if ($capture.path -cne $expectedName -or $capture.kind -cne 'native-window' -or $capture.method -cnotlike 'screen BitBlt*') { throw 'Invalid split image identity or capture method.' }
+              if (!$capture.backdropTargetGeometryUnchanged -or !$capture.backdropForegroundUnchanged -or !$capture.backdropDestroyed -or $capture.captureBackdropColor -cne '#303030') { throw 'Native split capture backdrop contract failed.' }
+              $path = Join-Path $output $expectedName
+              $image = [Drawing.Image]::FromFile($path)
+              try { if ($image.Width -ne $capture.width -or $image.Height -ne $capture.height -or $image.Width -lt 120 -or $image.Height -lt 80) { throw 'Split PNG geometry mismatch.' } } finally { $image.Dispose() }
+              $images += [ordered]@{path=$expectedName;sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $path).Length}
+            }
+          }
+          [ordered]@{schemaVersion=1;sourceCommit=$source;passed=$true;images=$images} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'split-checks.json') -Encoding utf8
+      - name: Retain actual split and baseline evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Native-split-evidence-${{ github.sha }}
+          path: |
+            artifacts/split-captures
+            artifacts/ui-captures
+            artifacts/logs
+          if-no-files-found: warn
+          retention-days: 30

@@ -573,6 +573,8 @@ struct ParkedPointer
     ~ParkedPointer() { if(restore) SetCursorPos(original.x,original.y); }
 };
 
+#include "ExtremeSplitRegression.h"
+
 struct Scenario
 {
     std::wstring name;
@@ -1023,6 +1025,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         if(args.empty()) code=RunWorkbench(show);
         else if(args.size()==2 && args[0]==L"--probe-skins") code=ProbeSkins(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--split-regression") code=RunSplitRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--workbench-regression") code=RunWorkbenchRegression(fs::path(args[1]));
