@@ -61,3 +61,10 @@ cumulative mission. These source changes and contract fixtures do not prove
 physical shell behaviour, accessibility, DPI rendering, policy integration or
 owner acceptance. See [the contract fixture guide](../../Tests/Menu/README.md)
 for reproducible commands and the required native interaction checks.
+
+Evaluator menu/settings cycles use fresh child processes. The skin probe initializes
+the managers once, exercises skin load/reset lifetimes, then closes them once.
+These checks do not qualify unloading/reinitializing the full managers inside the
+same DLL instance. Upstream `CItemManager::Close` retires icon bitmaps while keeping
+its maps, and `Init` reuses those structures; hot reinitialization needs separate
+repair and qualification. The mission leaves that broader lifecycle unchanged.

@@ -68,8 +68,10 @@ Sandbox/hosted-CI environment.
 This is an automated Win32/MSAA interaction test. It does not substitute for
 physical keyboard input, slow third-party providers, search indexing or actual
 Explorer shell lifecycle qualification. A report must have the expected source
-commit, six passed scenarios and an empty failures array before it is counted as
-evidence.
+commit, six passed scenarios, an empty failures array and `fixtureValuesRestored`
+set to true before it is counted as evidence. The search probe restores the exact
+previous menu/shared settings values after its child processes retire; it does
+not replace the previous typing delay with a fixed default.
 
 ## Native workspace-session regression
 
