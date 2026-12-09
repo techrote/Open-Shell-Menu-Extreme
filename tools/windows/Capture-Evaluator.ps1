@@ -108,13 +108,15 @@ function Stop-EvaluatorProcesses {
     }
 }
 $qualification = [ordered]@{
-    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false}
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false;workbench=$false}
     failures = New-Object 'System.Collections.Generic.List[object]'
     images = @()
     searchScenarios = 0
     presetScenarios = 0
     explorerScenarios = 0
     accessibilityScenarios = 0
+    workbenchScenarios = 0
+    workbenchImages = @()
 }
 function Invoke-QualificationGate {
     param([string]$Name, [scriptblock]$Body)
@@ -171,6 +173,19 @@ try {
         $mask = $probe.invalidMask
         if (!$mask.fixturePatched -or !$mask.baseBitmapVerified -or !$mask.missingMaskVerified -or !$mask.warmupFailedAsExpected -or $mask.iterations -ne 64 -or $mask.expectedFailures -ne 64 -or !$mask.cleanupSucceeded -or !$mask.contractPassed -or $mask.stage -cne 'completed' -or $mask.errorCode -ne 0) { throw 'Native invalid-mask recovery did not verify, reject and clean its 64 fixture loads.' }
         if ($mask.allowedGdiGrowth -ne 4 -or $mask.gdiBefore -lt 0 -or $mask.gdiAfter -lt 0 -or ([long]$mask.gdiAfter - [long]$mask.gdiBefore) -ne [long]$mask.gdiDelta -or $mask.gdiDelta -gt $mask.allowedGdiGrowth) { throw 'Native invalid-mask recovery exceeded or misstated the bounded GDI growth contract.' }
+        $split = $probe.splitStates
+        if ($split.resultCount -ne 252 -or @($split.results).Count -ne 252 -or $split.failureCount -ne 0 -or $split.itemCount -ne 1197 -or $split.stateCount -ne 3591 -or $split.halvesPerAtlas -ne 2 -or $split.statesPerAtlas -ne 3 -or !$split.contractPassed -or $split.normalMenuState -cne 'transparent' -or $split.normalShutdownState -cne 'opaque') { throw 'Native split-atlas state coverage is incomplete.' }
+        $splitNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $splitItems = 0
+        $splitStates = 0
+        foreach ($result in $split.results) {
+            $identity = "$($result.skin)|$($result.style)|$($result.dpi)|$($result.mode)"
+            if (!$splitNames.Add($identity) -or !$result.loaded -or !$result.contractPassed -or !$result.geometryPassed -or !$result.alphaPassed -or !$result.flatPassed -or !$result.gradientPassed -or !$result.systemSelectionPassed) { throw 'A native split-atlas geometry, alpha, gradient or system-colour result failed.' }
+            if ($result.skin -cnotin @('Extreme Workshop','Extreme Foundry','Extreme Slate') -or $result.style -notin @(0,1,2,3) -or $result.dpi -notin @(96,120,144,168,192,216,240) -or $result.mode -cnotin @('flat','gradient','system-colours') -or $result.items -le 0 -or $result.states -ne $result.items * 3) { throw 'Native split-atlas case identity or state count is invalid.' }
+            $splitItems += $result.items
+            $splitStates += $result.states
+        }
+        if ($splitItems -ne 1197 -or $splitStates -ne 3591) { throw 'Native split-atlas totals disagree with their result rows.' }
     }
     Invoke-QualificationGate -Name 'captures' -Body {
         $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
@@ -305,6 +320,45 @@ try {
             }
         }
     }
+    Invoke-QualificationGate -Name 'workbench' -Body {
+        $workbenchPath = Join-Path $output 'workbench-regression.json'
+        $workbenchExit = Invoke-Evaluator -Arguments ('--workbench-regression "' + $workbenchPath + '"') -TimeoutMs 240000
+        $workbench = Get-Content -LiteralPath $workbenchPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $workbench -Name 'workbench-regression.json'
+        $qualification.workbenchScenarios = @($workbench.scenarios).Count
+        if ($workbenchExit -ne 0) { throw "Native workbench resize/Tab regression failed (exit $workbenchExit)." }
+        if ($workbench.schemaVersion -ne 1 -or $workbench.expectedScenarios -ne 4 -or @($workbench.scenarios).Count -ne 4 -or $workbench.expectedCaptures -ne 8 -or $workbench.captureCount -ne 8 -or @($workbench.failures).Count -or !$workbench.fixtureValuesRestored) { throw 'Native workbench report is incomplete or failed to restore fixture settings.' }
+        Add-Type -AssemblyName System.Drawing
+        $workbenchNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $workbenchPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $columns = @{'three-columns'=3;'three-columns-short'=3;'two-columns'=2;'one-column'=1}
+        foreach ($scenario in $workbench.scenarios) {
+            $name = [string]$scenario.scenario
+            if (!$columns.ContainsKey($name) -or !$workbenchNames.Add($name) -or !$scenario.passed -or !$scenario.childRetiredCleanly -or !$scenario.initialWindowFitsWorkArea -or !$scenario.resizedWindowFitsWorkArea -or !$scenario.nativeResizable) { throw 'Native workbench did not fit, expose resize controls or retire cleanly.' }
+            if ($scenario.columns -ne $columns[$name] -or $scenario.expectedColumns -ne $columns[$name] -or $scenario.controls -ne 23 -or !$scenario.horizontalBoundsPassed -or !$scenario.interactiveNonoverlap -or $scenario.tabFocusChecks -ne 14 -or $scenario.tabTransitions -ne 13 -or !$scenario.allTabFocusVisible -or !$scenario.focusWrappedVisible -or $scenario.windowsDpi -le 0) { throw 'Native workbench reflow or complete Tab-focus geometry failed.' }
+            $requiresScroll = $name -cne 'three-columns'
+            if ($scenario.scrollRequired -ne $requiresScroll -or $scenario.maximumScrollPixels -lt 0 -or ($requiresScroll -and $scenario.maximumScrollPixels -le 0) -or @($scenario.captures).Count -ne 2) { throw 'Native workbench did not scroll through its short viewport or capture both focus positions.' }
+            foreach ($capture in $scenario.captures) {
+                $relative = [string]$capture.path
+                if ($relative -cnotin @("workbench-$name-top.png","workbench-$name-last-focus.png") -or !$workbenchPaths.Add($relative) -or $capture.kind -cne 'native-window') { throw 'Unsafe, duplicate or unexpected native workbench capture.' }
+                $file = Join-Path $output $relative
+                $bitmap = [Drawing.Bitmap]::FromFile($file)
+                try {
+                    if ($bitmap.Width -ne $capture.width -or $bitmap.Height -ne $capture.height -or $bitmap.Width -lt 160 -or $bitmap.Height -lt 120 -or $bitmap.Width -gt 8192 -or $bitmap.Height -gt 8192) { throw "Native workbench capture dimensions disagree: $relative" }
+                    $colours = New-Object 'System.Collections.Generic.HashSet[int]'
+                    $dx = [Math]::Max(1, [int]($bitmap.Width / 64))
+                    $dy = [Math]::Max(1, [int]($bitmap.Height / 64))
+                    for ($y=0; $y -lt $bitmap.Height; $y+=$dy) {
+                        for ($x=0; $x -lt $bitmap.Width; $x+=$dx) { [void]$colours.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+                    }
+                    if ($colours.Count -lt 12) { throw "Native workbench capture appears blank: $relative" }
+                    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $qualification.workbenchImages += [ordered]@{path=$relative;scenario=$name;width=$bitmap.Width;height=$bitmap.Height;windowsDpi=$scenario.windowsDpi;sha256=$hash;sampledColours=$colours.Count}
+                } finally { $bitmap.Dispose() }
+            }
+        }
+        if ($workbenchNames.Count -ne 4 -or $workbenchPaths.Count -ne 8) { throw 'Native workbench viewport coverage is incomplete.' }
+    }
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -318,11 +372,15 @@ try {
         nativeSkinLifetimePassed=$qualification.gates.skins
         nativeSkinCacheTransitionsPassed=$qualification.gates.skins
         nativeInvalidMaskRecoveryPassed=$qualification.gates.skins
+        nativeSplitAtlasStatesPassed=$qualification.gates.skins
         nativeCaptureMatrixPassed=$qualification.gates.captures
         nativeExplorerRecoveryPassed=$qualification.gates.explorer
         nativeExplorerScenarios=$qualification.explorerScenarios
         nativeAccessibilityRegressionPassed=$qualification.gates.accessibility
         nativeAccessibilityScenarios=$qualification.accessibilityScenarios
+        nativeWorkbenchRegressionPassed=$qualification.gates.workbench
+        nativeWorkbenchScenarios=$qualification.workbenchScenarios
+        workbenchImages=$qualification.workbenchImages
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios
         nativeSearchRegressionPassed=$qualification.gates.search
@@ -335,7 +393,7 @@ try {
     Write-Host "Validated $($qualification.images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'workbench-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {
