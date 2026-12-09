@@ -1,0 +1,68 @@
+# Diagnostic branch only. RED and GREEN retain the same native observation code.
+name: Extreme native command handle witness
+on:
+  push:
+    branches: [renaissance/desktop-interface-001-command-handles]
+permissions:
+  contents: read
+concurrency:
+  group: extreme-command-handles-witness
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact diagnostic source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build the marked disposable evaluator without registration
+        shell: pwsh
+        run: ./tools/windows/Build-Evaluator.ps1
+      - name: Record expected RED persistent-command handle growth
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $source = (git rev-parse HEAD).Trim()
+          $package = (Resolve-Path -LiteralPath artifacts/evaluator).Path
+          $manifest = & "$package/Verify-Package.ps1" -PackageRoot $package -ExpectedSource $source
+          $output = Join-Path $PWD 'artifacts/command-handles'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          $reportPath = Join-Path $output 'command-handles.json'
+          $psi = [Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
+          $psi.Arguments = '--command-handle-regression "' + $reportPath + '"'
+          $psi.WorkingDirectory = $package
+          $psi.UseShellExecute = $false
+          $process = [Diagnostics.Process]::Start($psi)
+          try {
+            if (!$process.WaitForExit(240000)) { $process.Kill();throw 'Native command handle witness exceeded its deadline.' }
+            $exitCode = $process.ExitCode
+          } finally { $process.Dispose() }
+          try {
+            $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+            if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $source) { throw 'Command handle source/schema mismatch.' }
+            if ($report.expectedWarmups -ne 4 -or $report.warmupsCompleted -ne 4 -or $report.expectedCommands -ne 48 -or $report.commandsCompleted -ne 48 -or $report.expectedRounds -ne 3 -or $report.roundsCompleted -ne 3 -or @($report.rounds).Count -ne 3 -or @($report.observations).Count -ne 52) { throw 'Command exercise did not complete all native invocations.' }
+            if (!$report.commandContractPassed -or !$report.nativeChildClosed -or !$report.fixtureValuesRestored -or !$report.fixtureFilesRemoved -or !$report.pointerRestored -or $report.unrelatedAlphaActivated -or $report.plainEnterQualified) { throw 'Command exercise or cleanup failed independently of the handle contract.' }
+            if (@($report.observations | Where-Object { !$_.exactSentinel -or !$_.menuRetained }).Count) { throw 'A command did not preserve its native host or exact source-bound sentinel.' }
+            if ($exitCode -ne 1 -or $report.contractPassed -or !$report.repeatedGrowth -or $report.netGrowth -le 4 -or @($report.failures).Count -ne 1 -or $report.failures[0].check -cne 'bounded-native-command-handles') { throw 'Expected RED handle-retention defect was not isolated.' }
+            & "$package/Verify-Package.ps1" -PackageRoot $package -ExpectedSource $source | Out-Null
+          } finally {
+            if (Test-Path -LiteralPath $reportPath) {
+              $json = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
+              Write-Host ('EXTREME_COMMAND_HANDLES_JSON:' + $json)
+            }
+          }
+      - name: Retain native observation, source receipts and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Native-command-handles-evidence
+          path: |
+            artifacts/command-handles
+            artifacts/evaluator/*.json
+            artifacts/logs
+          if-no-files-found: warn
+          retention-days: 60

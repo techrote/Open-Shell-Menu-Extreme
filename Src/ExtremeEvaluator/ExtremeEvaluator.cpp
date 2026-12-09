@@ -574,6 +574,7 @@ struct ParkedPointer
 };
 
 #include "ExtremeSplitRegression.h"
+#include "ExtremeCommandHandleRegression.h"
 
 struct Scenario
 {
@@ -1026,6 +1027,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--probe-skins") code=ProbeSkins(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--capture-matrix") code=CaptureMatrix(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--split-regression") code=RunSplitRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--command-handle-regression") code=RunCommandHandleRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--search-regression") code=RunSearchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--preset-regression") code=RunPresetRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--workbench-regression") code=RunWorkbenchRegression(fs::path(args[1]));
