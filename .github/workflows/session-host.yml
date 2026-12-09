@@ -1,0 +1,144 @@
+# UXUI-Extreme: isolated marked-session candidate; never merge diagnostic tracing or fault switches.
+name: Extreme marked session host diagnostic
+
+on:
+  push:
+    branches: [renaissance/witness-session-host-001]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extreme-session-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact diagnostic source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Build source-matched evaluator without registration
+        id: build
+        shell: pwsh
+        run: ./tools/windows/Build-Evaluator.ps1
+      - name: Qualify plain Enter and owned marked-session lifetime
+        if: always() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = [IO.Path]::GetFullPath('./artifacts/session-host')
+          New-Item -ItemType Directory -Force $output | Out-Null
+          $reportPath = Join-Path $output 'split-regression.json'
+          $tracePath = Join-Path $output 'command-lifetime.csv'
+          $package = (Resolve-Path './artifacts/evaluator').Path
+          $source = (git rev-parse HEAD).Trim()
+          $psi = [Diagnostics.ProcessStartInfo]::new()
+          $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
+          $psi.Arguments = '--split-regression "' + $reportPath + '"'
+          $psi.WorkingDirectory = $package
+          $psi.UseShellExecute = $false
+          $psi.EnvironmentVariables['OPEN_SHELL_EXTREME_EVIDENCE'] = $output
+          $psi.EnvironmentVariables['OPEN_SHELL_EXTREME_COMMAND_TRACE'] = $tracePath
+          $process = [Diagnostics.Process]::Start($psi)
+          try {
+            if (!$process.WaitForExit(180000)) { $process.Kill(); throw 'Plain-Enter diagnostic exceeded three minutes.' }
+            $exit = $process.ExitCode
+          } finally { $process.Dispose() }
+          if (!(Test-Path -LiteralPath $reportPath) -or !(Test-Path -LiteralPath $tracePath)) { throw 'Native report or command trace is missing.' }
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          Write-Host ('EXTREME_REPORT_JSON:split-regression.json:' + ($report | ConvertTo-Json -Depth 32 -Compress))
+          if ($report.sourceCommit -cne $source) { throw 'Native report source mismatch.' }
+          $events = @(Import-Csv -LiteralPath $tracePath -Header processId,threadId,qpc,qpcFrequency,utcFileTime,event,value1,value2 | ForEach-Object {
+            [ordered]@{processId=[uint32]$_.processId;threadId=[uint32]$_.threadId;qpc=[long]$_.qpc;qpcFrequency=[long]$_.qpcFrequency;utcFileTime=[ulong]$_.utcFileTime;event=$_.event;value1=[ulong]$_.value1;value2=[ulong]$_.value2}
+          })
+          $posts = @($events | Where-Object { $_.event -ceq 'evaluator-post-enter' })
+          $cases = @()
+          foreach ($post in $posts) {
+            $childId = $post.value1
+            $native = @($events | Where-Object { $_.processId -eq $childId })
+            $dispatch = @($native | Where-Object { $_.event -ceq 'dispatch-thread-after' })
+            $entry = @($native | Where-Object { $_.event -ceq 'worker-enter' })
+            $before = @($native | Where-Object { $_.event -ceq 'worker-shell-before' })
+            $after = @($native | Where-Object { $_.event -ceq 'worker-shell-after' })
+            $workerEnd = @($native | Where-Object { $_.event -ceq 'worker-return' })
+            $hostEnd = @($native | Where-Object { $_.event -ceq 'host-return' })
+            $exited = @($events | Where-Object { $_.event -ceq 'evaluator-observed-exit' -and $_.value1 -eq $childId })
+            $closeRequest = @($events | Where-Object { $_.event -ceq 'evaluator-close-request' -and $_.value1 -eq $childId })
+            $closed = @($events | Where-Object { $_.event -ceq 'evaluator-close-complete' -and $_.value1 -eq $childId })
+            $hookRequests = @($native | Where-Object { $_.event -ceq 'hook-start-request' })
+            $forwards = @($native | Where-Object { $_.event -ceq 'host-forward-open' })
+            $ignored = [ordered]@{}
+            foreach ($kind in @('host-ignore-taskbar','host-ignore-hook-timer','host-ignore-open','host-ignore-clear')) {
+              $ignored[$kind] = @($native | Where-Object { $_.event -ceq $kind }).Count
+            }
+            $guarded = $ignored.Values.Count -eq 4 -and @($ignored.Values | Where-Object { $_ -ne 1 }).Count -eq 0
+            $onlyInitialNoHook = $hookRequests.Count -eq 1 -and $hookRequests[0].value1 -eq 0
+            $complete = $dispatch.Count -eq 1 -and $dispatch[0].value1 -eq 1 -and $entry.Count -eq 1 -and $before.Count -eq 1 -and $after.Count -eq 1 -and $after[0].value1 -eq 1 -and $workerEnd.Count -eq 1 -and $hostEnd.Count -eq 1 -and $closeRequest.Count -eq 1 -and $closed.Count -eq 1 -and $closed[0].value2 -eq 1 -and $exited.Count -eq 0
+            if ($complete) {
+              $complete = $after[0].qpc -lt $hostEnd[0].qpc -and $workerEnd[0].qpc -lt $hostEnd[0].qpc -and $closeRequest[0].qpc -lt $hostEnd[0].qpc
+            }
+            $cases += [ordered]@{
+              ordinal=$post.value2;childProcessId=$childId
+              threadCreated=($dispatch.Count -eq 1 -and $dispatch[0].value1 -eq 1)
+              workerEntryRecorded=($entry.Count -eq 1)
+              shellBeforeRecorded=($before.Count -eq 1)
+              shellAfterRecorded=($after.Count -eq 1)
+              shellResult=$(if ($after.Count -eq 1) { [bool]$after[0].value1 } else { $null })
+              shellErrorOnFailure=$(if ($after.Count -eq 1) { $after[0].value2 } else { $null })
+              workerReturnRecorded=($workerEnd.Count -eq 1)
+              hostReturnRecorded=($hostEnd.Count -eq 1)
+              prematureChildExitRecorded=($exited.Count -eq 1)
+              exactChildExitCode=$(if ($exited.Count -eq 1) { $exited[0].value2 } else { $null })
+              shellAfterQpc=$(if ($after.Count -eq 1) { $after[0].qpc } else { $null })
+              hostReturnQpc=$(if ($hostEnd.Count -eq 1) { $hostEnd[0].qpc } else { $null })
+              ownerCloseCompleted=($closed.Count -eq 1 -and $closed[0].value2 -eq 1)
+              ignoredMessages=$ignored;onlyInitialNoHookRequest=$onlyInitialNoHook;forwardedOpenCount=$forwards.Count
+              qualified=($complete -and $guarded -and $onlyInitialNoHook -and $forwards.Count -eq 0)
+              nativeEvents=$native
+            }
+          }
+          $creationBefore = @($events | Where-Object { $_.event -ceq 'host-create-failure-cleanup-before' })
+          $creationAfter = @($events | Where-Object { $_.event -ceq 'host-create-failure-cleanup-after' })
+          $creationRetired = @($events | Where-Object { $_.event -ceq 'evaluator-create-failure-retired' })
+          $creationPassed = $creationBefore.Count -eq 1 -and $creationAfter.Count -eq 1 -and $creationRetired.Count -eq 1
+          if ($creationPassed) {
+            $creationPassed = $creationBefore[0].processId -eq $creationAfter[0].processId -and $creationRetired[0].value1 -eq $creationBefore[0].processId -and $creationRetired[0].value2 -eq 3
+            $creationPassed = $creationPassed -and @($events | Where-Object { $_.event -ceq 'hook-start-request' -and $_.processId -eq $creationBefore[0].processId }).Count -eq 0
+          }
+          $nativeFlags = @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','defaultActionObserved','nativeChildClosed','noSentinelsDuringNavigation','hiddenHostLocated','popupClosedForCommand','hostRetainedAfterCommand','shellMessagesAcknowledged','passed')
+          $nativePassed = $report.scenarios.Count -eq 4 -and $report.failures.Count -eq 0
+          foreach ($case in $report.scenarios) {
+            foreach ($flag in $nativeFlags) { if ($case.$flag -ne $true) { $nativePassed = $false } }
+            if ($case.unrelatedAlphaActivated -ne $false) { $nativePassed = $false }
+          }
+          $qualified = $exit -eq 0 -and $cases.Count -eq 4 -and @($cases | Where-Object { !$_.qualified }).Count -eq 0 -and $nativePassed -and $creationPassed
+          $qualified = $qualified -and $report.hiddenHostCreationFailureChecked -and $report.hiddenHostCreationFailureRetired -and $report.hiddenHostCreationFailureExitCode -eq 3 -and $report.diagnosticEnvironmentRestored
+          $observation = [ordered]@{
+            schemaVersion=1;sourceCommit=$source;baseCommit='5feefcba48965cd597ee505f4318dcc1d6666ab7'
+            harnessSource='be78812e7616a2ec2033cf6c71578e6dc02b47c1'
+            mutation='Retain only the marked no-hook hidden host until exact-owner close; suppress shell messages. Plain Enter, command worker, flags and detached ownership are unchanged. Fault switch and traces are diagnostic only.'
+            qualification='Candidate native lifetime proof; requires clean integration and full matrix rerun; not physical shell acceptance.'
+            nativeExitCode=$exit;expectedScenarios=4;qualified=$qualified;hiddenCreationFailureQualified=$creationPassed;observations=$cases;events=$events
+            limits=@('Synchronous diagnostic file appends perturb timing; no scheduling guarantee is inferred.','A missing event is reported as not recorded; compare the exact child exit and preceding native events.','ShellExecuteEx success does not itself prove launched fixture completion.','GetLastError is recorded as zero for a successful ShellExecuteEx and is interpreted only for failure.')
+          }
+          $observation | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath (Join-Path $output 'command-lifetime-observation.json') -Encoding utf8
+          Write-Host ('EXTREME_REPORT_JSON:command-lifetime-observation.json:' + ($observation | ConvertTo-Json -Depth 32 -Compress))
+          Get-Content -LiteralPath $tracePath | ForEach-Object { Write-Host ('EXTREME_COMMAND_TRACE:' + $_) }
+          if ($posts.Count -ne 4 -or @($report.scenarios).Count -ne 4) { throw 'Incomplete diagnostic matrix.' }
+          if (!$report.fixtureValuesRestored -or !$report.fixtureFilesRemoved -or !$report.pointerRestored) { throw 'Diagnostic cleanup failed.' }
+          if (!$qualified) { throw 'Marked-session candidate contract failed; preserve original reports and traces.' }
+      - name: Preserve original native report and append trace
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Session-host-witness-${{ github.sha }}
+          path: |
+            artifacts/session-host
+            artifacts/logs
+          if-no-files-found: warn
+          retention-days: 30

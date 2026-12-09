@@ -18,6 +18,99 @@ static DWORD RequireOwned(const Child &child,HWND window)
     return thread;
 }
 
+
+struct HiddenHostQuery { DWORD pid; HWND window=NULL; int count=0; };
+static BOOL CALLBACK FindHiddenHostEnum(HWND window,LPARAM parameter)
+{
+    auto &query=*reinterpret_cast<HiddenHostQuery*>(parameter);
+    DWORD pid=0;GetWindowThreadProcessId(window,&pid);
+    wchar_t name[128]={};
+    if(pid!=query.pid || IsWindowVisible(window)
+        || !GetClassNameW(window,name,_countof(name))
+        || wcscmp(name,L"OpenShellMenu.CStartHookWindow")!=0)return TRUE;
+    query.window=window;++query.count;
+    return TRUE;
+}
+static HWND HiddenHost(const Child &child)
+{
+    Require(WaitForSingleObject(child.process,0)==WAIT_TIMEOUT,"Evaluator-owned native host exited.");
+    HiddenHostQuery query={child.pid};
+    EnumWindows(FindHiddenHostEnum,reinterpret_cast<LPARAM>(&query));
+    Require(query.count==1 && query.window,"Exact child did not expose one hidden session host.");
+    return query.window;
+}
+static bool ProbeHiddenHost(const Child &child,HWND hidden)
+{
+    const UINT taskbar=RegisterWindowMessageW(L"TaskbarCreated");
+    Require(taskbar!=0,"Cannot identify native taskbar notification.");
+    struct Probe { UINT message;WPARAM value;LPARAM parameter; };
+    const Probe probes[]={{taskbar,0,0},{WM_TIMER,1,0},{WM_USER+10,0x5a31,0x5a32},{WM_CLEAR,0,0}};
+    for(const auto &probe:probes)
+    {
+        Require(HiddenHost(child)==hidden,"Native hidden host identity changed.");
+        DWORD_PTR result=0;
+        ExtremeCommandLifetime::Write("evaluator-hidden-probe",child.pid,probe.message);
+        Require(SendMessageTimeoutW(hidden,probe.message,probe.value,probe.parameter,
+            SMTO_ABORTIFHUNG|SMTO_BLOCK,3000,&result)!=0,"Hidden native host did not acknowledge its bounded message probe.");
+    }
+    return HiddenHost(child)==hidden;
+}
+
+// Diagnostic-only fault injection. The clean product contains no environment switch.
+struct HiddenCreationFailureEnvironment
+{
+    std::wstring previous;
+    bool present=false,restored=false;
+    HiddenCreationFailureEnvironment()
+    {
+        SetLastError(ERROR_SUCCESS);
+        DWORD size=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_FORCE_HIDDEN_CREATE_FAILURE",NULL,0);
+        DWORD error=GetLastError();
+        Require(size>0 || error==ERROR_SUCCESS || error==ERROR_ENVVAR_NOT_FOUND,"Cannot snapshot diagnostic environment.");
+        present=size>0 || error==ERROR_SUCCESS;
+        if(size)
+        {
+            previous.resize(size);
+            DWORD read=GetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_FORCE_HIDDEN_CREATE_FAILURE",previous.data(),size);
+            Require(read<size,"Diagnostic environment changed while being read.");
+            previous.resize(read);
+        }
+        Require(SetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_FORCE_HIDDEN_CREATE_FAILURE",L"1")!=FALSE,
+            "Cannot set bounded creation-failure probe.");
+    }
+    bool Restore()
+    {
+        restored=SetEnvironmentVariableW(L"OPEN_SHELL_EXTREME_FORCE_HIDDEN_CREATE_FAILURE",
+            present?previous.c_str():NULL)!=FALSE;
+        return restored;
+    }
+    ~HiddenCreationFailureEnvironment() { if(!restored)Restore(); }
+};
+static bool ProbeHiddenCreationFailure(DWORD &exitCode,bool &retired,bool &environmentRestored)
+{
+    Child child;
+    HiddenCreationFailureEnvironment environment;
+    try
+    {
+        child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
+        environmentRestored=environment.Restore();
+        Require(environmentRestored,"Cannot restore diagnostic environment.");
+        Require(WaitForSingleObject(child.process,10000)==WAIT_OBJECT_0,
+            "Native hidden-window creation failure did not exit within ten seconds.");
+        Require(GetExitCodeProcess(child.process,&exitCode)!=FALSE,"Cannot read creation-failure exit.");
+        DWORD pid=child.pid;
+        CloseHandle(child.process);CloseHandle(child.job);child={};
+        retired=true;
+        ExtremeCommandLifetime::Write("evaluator-create-failure-retired",pid,exitCode);
+        return exitCode==3;
+    }
+    catch(...)
+    {
+        if(child.process)CloseChild(child);
+        throw;
+    }
+}
+
 struct Item
 {
     RECT rect={};
@@ -315,6 +408,8 @@ static int RunSplitRegression(const fs::path &reportPath)
         bool normalObserved=false,labelFocused=false,arrowFocused=false,cascadeOpened=false,cascadeClosed=false;
         bool contextOpened=false,contextDismissed=false,defaultAction=false,childClosed=false;
         bool navigationClean=false,unrelatedAlpha=false;
+        bool hiddenHostLocated=false,popupClosedForCommand=false,hostRetainedAfterCommand=false,shellMessagesAcknowledged=false;
+        HWND hiddenHost=NULL;
         fs::path directory=run.path/scenario.name,sentinel=directory/L"beta.json",otherSentinel=directory/L"alpha.json";
         std::wstring adversePath;
         try
@@ -407,6 +502,7 @@ static int RunSplitRegression(const fs::path &reportPath)
             Require(navigationClean,"Context-menu cancellation executed a fixture command.");
 
             WaitItem(child,window,kSplit,true);
+            hiddenHost=HiddenHost(child);hiddenHostLocated=true;
             ExtremeCommandLifetime::Write("evaluator-post-enter",child.pid,caseCount+1);
             PostKey(child,window,VK_RETURN);
             bool diagnosticExitObserved=false;
@@ -439,6 +535,12 @@ static int RunSplitRegression(const fs::path &reportPath)
             }
             ExtremeCommandLifetime::Write("evaluator-observation-complete",child.pid,defaultAction);
             Require(defaultAction,"Enter did not activate the exact source-bound harmless sentinel.");
+            popupClosedForCommand=!IsWindow(window);
+            hostRetainedAfterCommand=WaitForSingleObject(child.process,0)==WAIT_TIMEOUT && HiddenHost(child)==hiddenHost;
+            Require(popupClosedForCommand && hostRetainedAfterCommand,"Plain Enter must close its popup while retaining the exact native session host.");
+            shellMessagesAcknowledged=ProbeHiddenHost(child,hiddenHost);
+            Require(shellMessagesAcknowledged,"Native session did not survive its hidden-window message probes.");
+            ExtremeCommandLifetime::Write("evaluator-retained-host-qualified",child.pid);
         }
         catch(const std::exception &exception) { error=exception.what(); }
         if(child.process)
@@ -464,7 +566,10 @@ static int RunSplitRegression(const fs::path &reportPath)
                         adversePath=file;
                 }
             }
+            DWORD diagnosticPid=child.pid;
+            ExtremeCommandLifetime::Write("evaluator-close-request",diagnosticPid);
             childClosed=CloseChild(child);
+            ExtremeCommandLifetime::Write("evaluator-close-complete",diagnosticPid,childClosed);
             if(!childClosed && error.empty())error="The exact native split child did not retire cleanly.";
         }
         unrelatedAlpha=fs::exists(otherSentinel);
@@ -481,6 +586,10 @@ static int RunSplitRegression(const fs::path &reportPath)
             <<",\"cascadeClosed\":"<<(cascadeClosed?"true":"false")<<",\"contextOpened\":"<<(contextOpened?"true":"false")
             <<",\"contextDismissed\":"<<(contextDismissed?"true":"false")<<",\"defaultActionObserved\":"<<(defaultAction?"true":"false")
             <<",\"nativeChildClosed\":"<<(childClosed?"true":"false")
+            <<",\"hiddenHostLocated\":"<<(hiddenHostLocated?"true":"false")
+            <<",\"popupClosedForCommand\":"<<(popupClosedForCommand?"true":"false")
+            <<",\"hostRetainedAfterCommand\":"<<(hostRetainedAfterCommand?"true":"false")
+            <<",\"shellMessagesAcknowledged\":"<<(shellMessagesAcknowledged?"true":"false")
             <<",\"noSentinelsDuringNavigation\":"<<(navigationClean?"true":"false")
             <<",\"unrelatedAlphaActivated\":"<<(unrelatedAlpha?"true":"false")
             <<",\"comparisonRect\":["<<comparisonRect.left<<','<<comparisonRect.top<<','<<comparisonRect.right<<','<<comparisonRect.bottom<<']'
@@ -492,6 +601,19 @@ static int RunSplitRegression(const fs::path &reportPath)
             if(failureCount++)failures<<',';
             failures<<"{\"scenario\":"<<ExtremeEvidence::Quote(scenario.name)<<",\"reason\":"<<ExtremeEvidence::Quote(error)<<"}";
         }
+    }
+    bool creationFailureChecked=false,creationFailureRetired=false,diagnosticEnvironmentRestored=false;
+    DWORD creationFailureExitCode=STILL_ACTIVE;
+    try
+    {
+        creationFailureChecked=ProbeHiddenCreationFailure(creationFailureExitCode,creationFailureRetired,diagnosticEnvironmentRestored);
+        Require(creationFailureChecked && creationFailureRetired && diagnosticEnvironmentRestored,
+            "Hidden-window creation failure did not cleanly reject the marked session.");
+    }
+    catch(const std::exception &exception)
+    {
+        if(failureCount++)failures<<',';
+        failures<<"{\"scenario\":\"hidden-host-creation-failure\",\"reason\":"<<ExtremeEvidence::Quote(exception.what())<<"}";
     }
     g_Fixtures=previousFixtures;
     bool restored=savedSettings.Restore();
@@ -510,6 +632,10 @@ static int RunSplitRegression(const fs::path &reportPath)
         <<",\"contextInput\":\"WM_CONTEXTMENU(-1,-1); foreground-PID-verified SendInput Escape; no context verb selected\""
         <<",\"fixtureAction\":\"exclusive source-bound Beta split-label sentinel; other executable fixtures Alpha; immediate exit; no dialog or shutdown action\""
         <<",\"keyboardFocusMethod\":\"GetGUIThreadInfo hwndFocus equals the exact root menu; foreground PID also matches\""
+        <<",\"hiddenHostCreationFailureChecked\":"<<(creationFailureChecked?"true":"false")
+        <<",\"hiddenHostCreationFailureRetired\":"<<(creationFailureRetired?"true":"false")
+        <<",\"hiddenHostCreationFailureExitCode\":"<<creationFailureExitCode
+        <<",\"diagnosticEnvironmentRestored\":"<<(diagnosticEnvironmentRestored?"true":"false")
         <<",\"expectedScenarios\":4,\"expectedCaptures\":16,\"fixtureValuesRestored\":"<<(restored?"true":"false")
         <<",\"fixtureFilesRemoved\":"<<(removed?"true":"false")<<",\"pointerRestored\":"<<(pointerRestored?"true":"false")
         <<",\"scenarios\":["<<scenarios.str()<<"],\"captures\":["<<captures.str()<<"],\"failures\":["<<failures.str()<<"]}";
