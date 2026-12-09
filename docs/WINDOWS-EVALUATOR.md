@@ -39,6 +39,8 @@ Opening a file or command through a menu inside Sandbox acts on the sandbox, not
 | Retain visual evidence | Use Capture comparison set and leave the disposable desktop visible. On completion, the report records whether prior settings values were restored. Captures use the actual native windows and retain failures. |
 | Inspect compiled theme resources | Use Validate compiled skins. The evidence report identifies the exact source and native loader outcomes. |
 
+A marked menu session remains owned by the workbench after Escape or a command closes its popup. Use Reopen current menu to open a fresh menu, choose another component action, or close the workbench when finished. The evaluator closes its exact previous child before starting another component; popup closure alone does not abandon a command being launched. Finish settings dialogs with OK or Cancel before moving to another component.
+
 Closing Sandbox is the rollback for the entire evaluation. Settings restoration reported by a completed fixture is an additional convenience within that session; it is not a promise to recover interrupted or forcibly terminated tests. A failed or incomplete report remains a failed evaluation.
 
 ## Evidence and what it proves
@@ -54,12 +56,24 @@ Closing Sandbox is the rollback for the entire evaluation. Settings restoration 
 | Native accessibility lifecycle | Six direct-action/keyboard cases exercise cascading creation, synchronous sibling replacement, retained live parents and permanent disconnection of retired interfaces. | MSAA automation is not a Narrator/NVDA or physical input acceptance result. |
 | Native Explorer XML recovery | Six synthetic cases exercise the actual component backup/import functions after native modal initialization, including malformed/wrong-component rejection and shared/policy preservation. | This is component serialization evidence; installer, historical profile and Explorer attachment migration remain physical gates. |
 | Native workbench layout | Four real viewports check reflow, work-area bounds, control overlap, all 13 Tab transitions and visible focus, with eight native captures. | Resizing at the runner's actual DPI does not establish physical monitor-DPI transitions. |
+| Native split controls | Four cases capture normal, label-selected, arrow-selected and open-cascade states, verify independent pixel changes, real Escape focus and separate exclusive Shift+Enter and ordinary-Enter activations. | These are marked evaluator sessions; installed-shell command behavior and physical input remain separate gates. |
+| Native command handles | One persistent actual menu runs four warmups and 48 measured exclusive commands; three rounds check bounded process-handle growth and complete cleanup. | The fixture disables menu fading and uses Shift+Enter; this does not qualify every shell cache, allocation failure or external command route. |
 | Native UI captures | The supplied windows rendered; the source, dimensions, DPI, hashes and environment are recorded. | Hosted CI runs Windows Server, not the owner's Windows 11 desktop. |
 | Physical shell protocol | Only an explicit completed record establishes installation, logon, exit, crash and uninstall behavior. | This remains pending until the snapshot-VM and owner gates pass. |
 
-Capture-Evaluator.ps1 rejects a failed native exit, a mismatched source receipt, an incomplete matrix, missing images and plainly blank renderings. It runs the skin, capture, search, workspace, Explorer recovery, accessibility and workbench-layout suites independently so one failed suite does not hide results from the others. Every suite must pass for the final check to pass. It checks PNG/BMP dimensions and hashes instead of treating a screenshot filename as proof. A final visual review still has to judge alignment, readability, color and clipping.
+Capture-Evaluator.ps1 rejects a failed native exit, a mismatched source receipt, an incomplete matrix, missing images and plainly blank renderings. It runs the skin, capture, search, workspace, Explorer recovery, accessibility, workbench-layout, split-interaction and command-handle suites independently so one failed suite does not hide results from the others. Every suite must pass for the final check to pass. It checks PNG/BMP dimensions and hashes instead of treating a screenshot filename as proof. A final visual review still has to judge alignment, readability, color and clipping.
+
+The complete automated qualification retains 28 menu/settings images, eight resized-workbench images and 16 split-control images when all image gates pass. The workbench's Capture comparison set button runs the original 28-image matrix; the complete qualification script runs the independent suites as well.
 
 CI captures are actual GDI-rendered application windows, not browser mockups. A menu's forced/requested DPI in a capture is a layout test. It is not evidence of a real monitor DPI change, cross-monitor motion or hotplug behavior. Record those separately using PHYSICAL-SHELL-QUALIFICATION.md.
+
+### Custom-command lifetime boundary
+
+The original no-hook host could retire after popup closure while its detached command worker was still launching. Its four-case ordinary-Enter reports remain FAIL in the engineering evidence. A paired native witness qualifies a narrow correction: only a validated, marked no-hook evaluator session retains its existing hidden host and message loop until the owning evaluator explicitly closes it. That host rejects taskbar rehook, hook-timer, shell-forwarding and clear messages. Unmarked host behavior, command construction, worker scheduling and launch flags remain unchanged.
+
+The cumulative split gate requires both actions independently. Shift+Enter must produce the exclusive source-bound Beta sentinel and retain the menu. The fixture verifies and removes that observation before ordinary Enter; a fresh Beta must appear, no Alpha may appear, the popup must close, and the same exact-PID hidden host must remain for graceful owner cleanup. Only all four successful cases with complete restoration can set `plainEnterQualified:true`. The separate command-handle regression deliberately retains `plainEnterQualified:false` because its measurement uses only Shift+Enter.
+
+The host correction does not wait for arbitrary external programs to finish and does not change installed-session lifetime. Closing the workbench or Sandbox intentionally ends its owned evaluation session. Installed-shell execution, physical input, and unmarked developer-host use remain outside this bounded result. Ordinary shortcut fixtures use their existing separate native activation route.
 
 ## Reproduce the build
 
@@ -76,6 +90,8 @@ $ErrorActionPreference = 'Stop'
 ./tools/windows/Build-Evaluator.ps1 -SdkVersion '10.0.22621.0'
 ./tools/windows/Capture-Evaluator.ps1 -PackageRoot './artifacts/evaluator' -OutputRoot './artifacts/ui-captures' -ExpectedSource ((git rev-parse HEAD).Trim())
 ~~~
+
+For another build or source revision, use a fresh clean worktree or move the previous artifacts directory aside; the scripts refuse to overwrite an existing native checkpoint or evaluator package.
 
 The second command requires the disposable CI or Sandbox environment; it refuses the ordinary build desktop. A local engineer can compile without executing shell windows, then use the produced Sandbox package.
 

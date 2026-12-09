@@ -573,6 +573,10 @@ struct ParkedPointer
     ~ParkedPointer() { if(restore) SetCursorPos(original.x,original.y); }
 };
 
+// UXUI-Extreme: actual split-control rendering, navigation and isolated command evidence.
+#include "ExtremeSplitRegression.h"
+#include "ExtremeCommandHandleRegression.h"
+
 struct Scenario
 {
     std::wstring name;
@@ -866,12 +870,12 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
                 if (id==ID_APPLY) ApplySelection();
                 if (id==ID_EXPLORER) g_Child=Launch(g_Directory/L"ExtremeEvaluator.exe",L"--explorer-settings");
                 else g_Child=Launch(g_Directory/L"StartMenu.exe",id==ID_APPLY?L"-nohook":L"-testsettings");
-                SetStatus(L"The native component is open. Esc closes the menu; Cancel discards uncommitted settings changes.\r\nUse Reopen current menu after saving custom settings.");
+                SetStatus(L"Esc closes the menu popup. Use Reopen current menu to open it again.\r\nCancel discards unsaved settings. Close this workbench when finished.");
             }
             else if (id==ID_REOPEN)
             {
                 g_Child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
-                SetStatus(L"Opened the current native menu without reapplying the workbench selection.");
+                SetStatus(L"Opened your saved menu settings. Esc closes this popup.\r\nUse Reopen current menu to open it again, or close the workbench when finished.");
             }
             else if (id==ID_CAPTURE)
             {
@@ -1028,6 +1032,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--workbench-regression") code=RunWorkbenchRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--explorer-regression") code=RunExplorerRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--accessibility-regression") code=RunAccessibilityRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--split-regression") code=RunSplitRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--command-handle-regression") code=RunCommandHandleRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--explorer-fixture-case") code=RunExplorerFixtureCase(args[1],fs::path(args[2]));
         else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();

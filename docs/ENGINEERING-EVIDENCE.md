@@ -50,6 +50,69 @@ An earlier Enter witness, [run 48195417344](https://github.com/techrote/Open-She
 
 The first expanded capture run, [48192951233](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48192951233), passed 26 of 28 images and correctly failed its final gate while preserving successful search, preset and skin results. Investigation of those adverse cascade images led to the direct-action context diagnosis. The capture route uses ordinary native focus and forward-key navigation; a separate direct-action regression exercises COM behavior.
 
+## Responsive workbench and split-control evidence
+
+[Source 97850abd358cc3a02e584d26d0f41f262a50e2fe, run 48203546622](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48203546622) passed all seven cumulative suites and retained 36 actual native images. Four real client viewports (900×560, 900×260, 600×380 and 360×300 pixels at actual runner 96 DPI) exercised three/two/one-column reflow. All 56 actual-focus checks and 52 posted Tab transitions passed; children retired cleanly and fixture values restored. These are resizing observations, not monitor-DPI transitions.
+
+That source also passed 252 loaded split-atlas cases, inspecting 1,197 bitmaps and 3,591 state regions across three families, four skin types, seven authored DPIs and flat/gradient/system-colour options. The authored atlas now contains the two halves and three state rows addressed by the unchanged renderer. Ordinary item state zero is transparent; shutdown state zero is opaque to match its foreground convention. A loaded pressed-state resource is not a physical mouse-press observation.
+
+A separate [Win32 compile witness, run 48204770205](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48204770205), explicitly checked out the same 97850 source and cc26d43945230bf344558c0efacb2c378fa78ec2 tree. The workflow commit c03cec6c738ccf51b7bad85b48e895283ac34901 is distinct from compiled source. Four unsigned PE32/i386 outputs compiled using Setup|Win32; none was executed, registered or packaged as a runtime. Toolchain: VS 17.14.37906.3, MSVC 14.44.35207, SDK 10.0.22621.0, MSBuild 17.14.60.43110. [Receipt/log artifact 16238165392](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48204770205/artifacts/16238165392) has ZIP SHA-256 21c93eb2f7b595055fdcb4fc964fd13985b2e87a07fedb041cfcbebdb27b2570. This is not x86 execution or physical Windows qualification.
+
+### Split interaction and ordinary Enter
+
+The first [split witness 94591eeb, run 48203826170](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48203826170) retained all 16 actual images and passed its normal/label/arrow/cascade/context stages. All four ordinary-Enter command-sentinel assertions failed after the menu process exited. The adverse report remains FAIL.
+
+Peer review strengthened two fixture assertions. Beta became exclusive to the split-label command while other executable fixtures produce Alpha. Navigation/context cancellation require neither sentinel; activation requires exact source-bound Beta with no Alpha. Focus return additionally requires GetGUIThreadInfo.hwndFocus to equal the root menu and foreground ownership to match, because the upstream MSAA focused-state bit alone represents the hot row.
+
+The strengthened [dded198e control, run 48205093686](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48205093686) passed four cases and retained 16 original captures. It uses the existing native Shift+Enter keep-open behavior. Every report explicitly records plainEnterQualified:false. Independent half pixels, cascade/context dismissal, exclusive command activation, actual focus, child retirement, registry restoration, owned-file removal and pointer restoration passed. All 16 images are byte-identical to the first witness. [Artifact 16239071129](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48205093686/artifacts/16239071129) has ZIP SHA-256 0a220da303e961d8bb681626f93855c5ed26469afeec6a256bf7ba08605c787a.
+
+A separate [instrumented ordinary-Enter source 5feefcba, run 48206158916](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206158916) again failed all four sentinels. In each case thread creation, worker COM initialization and the pre-ShellExecuteEx observation succeeded. The host completed menu/managers/OLE teardown and returned before any post-ShellExecuteEx or worker-return record; the exact child exited zero. This places host retirement before recorded launch completion. The absent post-call record cannot distinguish termination inside ShellExecuteEx from the short interval after return but before the record was persisted; it supplies no returned API error code. Launch flags, waits and command behavior were unchanged in this diagnostic. It does not establish that every external launch path has the same cause or that a different API flag alone would fix host retirement.
+
+
+### Marked evaluator host correction
+
+The paired [af197f5d candidate, run 48209831536](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48209831536) starts from the exact instrumented 5feefcba witness. It preserves the strengthened plain-Enter fixture, command bytes, worker ownership and launch flags. The candidate changes the validated marked no-hook host boundary and adds diagnostic observations; the clean [f2adc8bd checkpoint](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/f2adc8bde9629e0bd3201616bd75d2c9500c05ed) carries only StartMenu.cpp, with 29 additions and two deletions.
+
+| Same plain-Enter witness | Original host | Marked-session correction |
+|---|---|---|
+| Exclusive source-bound Beta observed | 0 of 4 | 4 of 4 |
+| ShellExecuteEx completion recorded | 0 of 4 | 4 of 4, all TRUE |
+| Worker return recorded before host retirement | 0 of 4 | 4 of 4 |
+| Popup closes while same hidden host remains | Failed lifetime | 4 of 4 |
+| Explicit owner close, normal child exit and fixture cleanup | Host had already exited | 4 of 4 |
+
+The positive trace contains 131 observations. Every candidate host rejects one injected taskbar-created notification, direct hook timer, WM_OPEN and WM_CLEAR. Each records exactly the initial HOOK_NONE request and zero shell-command forwards. The diagnostic absent-endpoint probe after manager initialization follows the checked cleanup branch, returns code 3 and makes no hook request. It is a test of that branch, not arbitrary allocator fault injection; its diagnostic switch is absent from the clean source.
+
+[Original candidate artifact 16239948032](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48209831536/artifacts/16239948032) is 2,091,048 bytes with ZIP SHA-256 66aed70c62b1e1a832dae2dc20338f8316a69b3a21d83fdae8a33a8af3738e27. The original negative [artifact 16239300894](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206158916/artifacts/16239300894) has ZIP SHA-256 f9545765cc2ee88a8366bfec46b7b944a304c6a9a0d1a0af3aa0e8b653ade107.
+
+The clean correction keeps the existing hidden window/message loop until explicit owner closure. It introduces no new wait, worker registry, callback export or change to unmarked host behavior. The cumulative split suite requires separate Shift+Enter and ordinary-Enter observations: it verifies and removes the first sentinel, requires a fresh second observation, confirms popup destruction and the same exact-PID hidden host, and then requires graceful owner cleanup. The earlier keep-open reports remain scoped to their original source and plainEnterQualified:false.
+
+These observations qualify four direct executable fixture commands and the marked-host boundary. They do not establish file-association/URI handlers, arbitrary external application lifetime, immediate owner closure during launch, unmarked developer-host behavior or installed Windows 11 shell acceptance. Closing the workbench or Sandbox intentionally ends the owned session.
+
+## Asynchronous command-handle ownership
+
+The unchanged native observer ran four warmup and 48 measured Shift+Enter commands in a single persistent Foundry/Windows 7 menu, with a fresh source-bound Beta sentinel for each command and no unrelated Alpha. MenuFadeSpeed=0 is a fixture setting that excludes the separate fade worker. Handle counts are sampled from the exact menu process after five stable observations; these observer waits do not change product timing.
+
+| Source and native run | After warmup → after 48 commands | Round deltas | Result |
+|---|---|---|---|
+| [Unrepaired e2d0b162, run 48206538524](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206538524) | 580 → 629, net +49 | +17, +16, +16 | Expected native handle-contract FAIL; all command ownership and cleanup checks pass |
+| [Ownership-only 3675e543, run 48208544166](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48208544166) | 576 → 577, net +1 | +1, 0, 0 | Native bounded-handle contract PASS; all command ownership and cleanup checks pass |
+
+The source-held difference is argument/returned-thread-handle ownership in MenuCommands.cpp. Allocation failure returns without starting a worker; failed thread creation frees the unconsumed copy; successful creation releases the caller's HANDLE without waiting for or terminating the worker. The worker's command bytes, flags, COM setup and asynchronous behavior are unchanged. Both runs observe all 52 intended activations and complete registry/file/pointer/child cleanup. The 48-handle growth difference matches the 48 returned handles now closed; the other one-handle change is not attributed.
+
+[RED artifact 16238837769](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206538524/artifacts/16238837769) has ZIP SHA-256 c1f0e0498bedfad6634d1160aa15ad1439df23455161668f161072b1d888f9a0. [GREEN artifact 16240020937](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48208544166/artifacts/16240020937) has ZIP SHA-256 2ba9f60b2cb1c303ea2057e05575902a807dd0381d45e18ee4435721daa72ebc. The RED workflow itself succeeds only when it records the intended native failure and verifies the unrelated contracts; that workflow status is not a native PASS. An earlier observer preparation checkpoint is not used as the causal result.
+
+The regression does not fault-inject allocation/CreateThread failure or qualify every command type, shell cache, animation worker or installed-session lifetime. Ordinary-Enter host retirement is investigated separately; the handle repair does not claim to fix it.
+
+
+### Nine-suite cumulative checkpoint
+
+[Source 009d43db6e1f823ae042ba65898dc04bd0b90cb5, tree 2e67dd8efc1224fafab8823c42d8d50a3f241b28, run 48209859846](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48209859846) passed all nine independent suites and retained 52 original native PNGs: 28 menu/settings, eight responsive-workbench and 16 split-control images. The cumulative handle report observed all 52 intended commands, net growth +1 after warmup across 48 measured commands, rounds +1/0/0, no Alpha activation and complete child/value/file/pointer cleanup.
+
+Its [evaluator artifact 16240542239](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48209859846/artifacts/16240542239) is 4,517,234 bytes with outer ZIP SHA-256 5e68abf9810a49b21b735826e2da139d45d584885abadd662f9c0d5820b2860b. Its [UI evidence artifact 16239678956](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48209859846/artifacts/16239678956) is 1,001,632 bytes with outer ZIP SHA-256 96e94d4d5715c795313d2898e9dcedccc844ee30beee721d0e778f75fac252b4.
+
+That checkpoint predates the marked-host integration and retains the keep-open-only split scope. The final source must pass its own cumulative suite with both actions; its identity belongs to the PR and package receipts.
+
 ## What the captures contain
 
 The images come from real compiled Open-Shell windows captured with GDI. An evaluator-owned native `#303030` backdrop covers otherwise unrelated desktop content between cascades. It is a real temporary window behind the captured menus, not a painted edit to a screenshot. Its process, position and Z-order are checked, and it is retired afterward.

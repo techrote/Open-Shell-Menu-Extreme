@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: extreme-win32-97850
+  group: extreme-win32-2304b
   cancel-in-progress: false
 jobs:
   compile:
@@ -16,15 +16,15 @@ jobs:
       - name: Checkout the exact cumulative product source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: 97850abd358cc3a02e584d26d0f41f262a50e2fe
+          ref: 2304b86b70465c832a708cf37615c9d6fa5c0209
           persist-credentials: false
       - name: Compile Win32 Setup targets without running or registering them
         shell: pwsh
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          $expected = '97850abd358cc3a02e584d26d0f41f262a50e2fe'
-          $expectedTree = 'cc26d43945230bf344558c0efacb2c378fa78ec2'
+          $expected = '2304b86b70465c832a708cf37615c9d6fa5c0209'
+          $expectedTree = '190d87f97590cc6b483cc0ae3f8ef63762b2c260'
           $source = (git rev-parse HEAD).Trim()
           $tree = (git rev-parse 'HEAD^{tree}').Trim()
           if ($source -cne $expected -or $tree -cne $expectedTree -or (git status --porcelain --untracked-files=no)) { throw 'The exact clean compile source was not checked out.' }
@@ -87,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Win32-compile-evidence-97850
+          name: Win32-compile-evidence-2304b
           path: artifacts/win32-compile-evidence
           if-no-files-found: error
           retention-days: 60

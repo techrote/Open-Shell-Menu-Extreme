@@ -30,7 +30,7 @@
     <Manifest><AdditionalManifestFiles>ExtremeEvaluator.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles></Manifest>
   </ItemDefinitionGroup>
   <ItemGroup><ClCompile Include="ExtremeEvaluator.cpp" /></ItemGroup>
-  <ItemGroup><ClInclude Include="ExtremeSearchRegression.h" /><ClInclude Include="ExtremePresetRegression.h" /><ClInclude Include="ExtremeAccessibilityProbe.h" /><ClInclude Include="ExtremeRegistryFixture.h" /><ClInclude Include="ExtremeCaptureBackdrop.h" /><ClInclude Include="ExtremeExplorerRegression.h" /><ClInclude Include="ExtremeAccessibilityRegression.h" /><ClInclude Include="ExtremeWorkbenchLayout.h" /><ClInclude Include="ExtremeWorkbenchRegression.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="ExtremeSearchRegression.h" /><ClInclude Include="ExtremePresetRegression.h" /><ClInclude Include="ExtremeAccessibilityProbe.h" /><ClInclude Include="ExtremeRegistryFixture.h" /><ClInclude Include="ExtremeCaptureBackdrop.h" /><ClInclude Include="ExtremeExplorerRegression.h" /><ClInclude Include="ExtremeAccessibilityRegression.h" /><ClInclude Include="ExtremeWorkbenchLayout.h" /><ClInclude Include="ExtremeWorkbenchRegression.h" /><ClInclude Include="ExtremeSplitRegression.h" /><ClInclude Include="ExtremeCommandHandleRegression.h" /></ItemGroup>
   <ItemGroup><Manifest Include="ExtremeEvaluator.manifest" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
