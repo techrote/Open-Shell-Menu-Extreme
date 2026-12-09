@@ -870,12 +870,12 @@ static LRESULT CALLBACK WindowProcedure(HWND window,UINT message,WPARAM wParam,L
                 if (id==ID_APPLY) ApplySelection();
                 if (id==ID_EXPLORER) g_Child=Launch(g_Directory/L"ExtremeEvaluator.exe",L"--explorer-settings");
                 else g_Child=Launch(g_Directory/L"StartMenu.exe",id==ID_APPLY?L"-nohook":L"-testsettings");
-                SetStatus(L"The native component is open. Esc closes the menu; Cancel discards uncommitted settings changes.\r\nUse Reopen current menu after saving custom settings.");
+                SetStatus(L"Esc closes the menu popup. Use Reopen current menu to open it again.\r\nCancel discards unsaved settings. Close this workbench when finished.");
             }
             else if (id==ID_REOPEN)
             {
                 g_Child=Launch(g_Directory/L"StartMenu.exe",L"-nohook");
-                SetStatus(L"Opened the current native menu without reapplying the workbench selection.");
+                SetStatus(L"Opened your saved menu settings. Esc closes this popup.\r\nUse Reopen current menu to open it again, or close the workbench when finished.");
             }
             else if (id==ID_CAPTURE)
             {

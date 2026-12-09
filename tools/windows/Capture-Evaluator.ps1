@@ -370,9 +370,9 @@ try {
         $qualification.splitScenarios = @($split.scenarios).Count
         if ($splitExit -ne 0) { throw "Native split interaction regression failed (exit $splitExit)." }
         if ($split.schemaVersion -ne 1 -or $split.expectedScenarios -ne 4 -or @($split.scenarios).Count -ne 4 -or $split.expectedCaptures -ne 16 -or @($split.captures).Count -ne 16 -or @($split.failures).Count -or !$split.fixtureValuesRestored -or !$split.fixtureFilesRemoved -or !$split.pointerRestored) { throw 'Native split report is incomplete or failed exact fixture/pointer cleanup.' }
-        # This gate exercises the existing keep-open command route. Ordinary Enter
-        # in the no-hook developer host has separate adverse lifetime evidence.
-        if ($split.plainEnterQualified -ne $false) { throw 'Split report changed its ordinary-Enter qualification scope.' }
+        # Both native command routes require separate, exclusive observations.
+        # Ordinary Enter closes the popup while its marked, owned host stays alive.
+        if ($split.plainEnterQualified -ne $true) { throw 'Split report did not qualify ordinary Enter independently of keep-open activation.' }
         $expected = @{
             'split-workshop-classic1-gradient'=@('Extreme Workshop',0,'gradient')
             'split-foundry-classic2-gradient'=@('Extreme Foundry',1,'gradient')
@@ -387,7 +387,7 @@ try {
             if ($name -cnotin @($expected.Keys) -or !$splitNames.Add($name)) { throw 'Native split scenario identity is duplicated or unexpected.' }
             $identity = $expected[$name]
             if ($scenario.theme -cne $identity[0] -or $scenario.style -ne $identity[1] -or $scenario.mode -cne $identity[2] -or $scenario.dpi -ne 96) { throw 'Native split theme/layout/mode coverage changed.' }
-            foreach ($field in @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','keepOpenCommandObserved','menuRetainedForCommand','noSentinelsDuringNavigation','nativeChildClosed','passed')) {
+            foreach ($field in @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','keepOpenCommandObserved','menuRetainedForCommand','keepOpenSentinelRemoved','ordinaryCommandObserved','popupClosedForCommand','hostRetainedAfterCommand','noSentinelsDuringNavigation','nativeChildClosed','passed')) {
                 if ($scenario.$field -ne $true) { throw "Native split interaction failed $field in $name." }
             }
             if ($scenario.unrelatedAlphaActivated -ne $false -or [string]$scenario.adverseCapture) { throw 'Native split command ownership or adverse-state check failed.' }

@@ -124,6 +124,8 @@ const int TIMER_HOOK=1;
 class CStartHookWindow: public CWindowImpl<CStartHookWindow>
 {
 public:
+	// UXUI-Extreme: marked no-hook sessions never forward shell control messages.
+	explicit CStartHookWindow( bool allowShellHooks ): m_AllowShellHooks(allowShellHooks) {}
 
 	DECLARE_WND_CLASS(L"OpenShellMenu.CStartHookWindow")
 
@@ -145,10 +147,14 @@ protected:
 	LRESULT OnClear( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled );
 	LRESULT OnTimer( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled );
 	LRESULT OnTaskbarCreated( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled );
+private:
+	const bool m_AllowShellHooks;
 };
 
 LRESULT CStartHookWindow::OnOpen( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
+	// UXUI-Extreme: preserve unmarked behavior; evaluator sessions stay local.
+	if (!m_AllowShellHooks) return 0;
 	if (g_TaskBar) ::PostMessage(g_TaskBar,RegisterWindowMessage(L"OpenShellMenu.StartMenuMsg"),wParam,lParam);
 	return 0;
 }
@@ -163,12 +169,16 @@ LRESULT CStartHookWindow::OnClose( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 
 LRESULT CStartHookWindow::OnClear( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
+	// UXUI-Extreme: preserve unmarked behavior; evaluator sessions stay local.
+	if (!m_AllowShellHooks) return 0;
 	UnhookStartMenu();
 	return 0;
 }
 
 LRESULT CStartHookWindow::OnTaskbarCreated( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
+	// UXUI-Extreme: preserve unmarked behavior; evaluator sessions stay local.
+	if (!m_AllowShellHooks) return 0;
 	DllLogToFile(STARTUP_LOG,L"StartMenu: Taskbar Created");
 	SetTimer(TIMER_HOOK,100);
 	return 0;
@@ -178,6 +188,12 @@ LRESULT CStartHookWindow::OnTimer( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 {
 	if (wParam==TIMER_HOOK)
 	{
+		// UXUI-Extreme: reject direct/stale hook timers as well as broadcasts.
+		if (!m_AllowShellHooks)
+		{
+			KillTimer(TIMER_HOOK);
+			return 0;
+		}
 		UnhookStartMenu();
 		HWND menu;
 		HookStartMenu(HOOK_NORMAL,menu);
@@ -655,6 +671,8 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 
 	const wchar_t *pNoHook=wcsstr(lpstrCmdLine,L"-nohook");
 	bool bHookExplorer=!pNoHook;
+	// UXUI-Extreme: only the validated evaluator package owns a persistent session.
+	const bool markedSession=evaluatorPackage && !bHookExplorer;
 	if (pNoHook)
 	{
 		pNoHook+=7;
@@ -761,8 +779,15 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 		DllUpdateSettings();
 		InitManagers(true);
 	}
-	CStartHookWindow window;
+	CStartHookWindow window(!markedSession);
 	window.Create(NULL,NULL,L"StartHookWindow",WS_POPUP);
+	// UXUI-Extreme: a marked session requires its owner-close endpoint.
+	if (markedSession && !window.IsWindow())
+	{
+		CloseManagers(true);
+		OleUninitialize();
+		return 3;
+	}
 
 	g_TaskbarCreatedMsg=RegisterWindowMessage(L"TaskbarCreated");
 	typedef BOOL (WINAPI *tChangeWindowMessageFilterEx)(HWND hWnd, UINT message, DWORD action, PCHANGEFILTERSTRUCT pChangeFilterStruct );
@@ -790,7 +815,9 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 		if (bHookExplorer && open>=0)
 			window.PostMessage(WM_OPEN,open,MSG_OPEN);
 		DllLogToFile(STARTUP_LOG,L"StartMenu: start message loop");
-		while ((bHookExplorer || IsWindow(menu)) && GetMessage(&msg,0,0,0))
+		// UXUI-Extreme: popup closure does not retire an evaluator-owned host.
+		// The existing hidden window/WM_CLOSE and owner job bound its lifetime.
+		while ((bHookExplorer || IsWindow(menu) || (markedSession && window.IsWindow())) && GetMessage(&msg,0,0,0))
 		{
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
