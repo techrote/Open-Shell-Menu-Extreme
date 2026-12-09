@@ -85,6 +85,50 @@ function Get-RegistrySnapshot {
     }
     return ($rows -join [Environment]::NewLine)
 }
+# Source identity failures remain fatal even while independent UI failures are collected.
+function Assert-ReportSource {
+    param([object]$Report, [string]$Name)
+    if (!$Report -or !$Report.PSObject.Properties['sourceCommit'] -or $Report.sourceCommit -cne $manifest.source.commit) {
+        throw [System.Security.SecurityException]::new("Source identity failure in $Name.")
+    }
+}
+function Stop-EvaluatorProcesses {
+    # Address only binaries from this verified isolated package, never global names.
+    $children = @(Get-Process | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($package + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+    foreach ($child in $children) {
+        try {
+            if (!$child.HasExited) {
+                $child.Kill()
+                if (!$child.WaitForExit(5000)) { Write-Warning "An isolated evaluator process did not retire: $($child.Id)" }
+            }
+        } catch { Write-Verbose "An isolated evaluator process already retired: $($child.Id)" }
+        finally { $child.Dispose() }
+    }
+}
+$qualification = [ordered]@{
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false}
+    failures = New-Object 'System.Collections.Generic.List[object]'
+    images = @()
+    searchScenarios = 0
+    presetScenarios = 0
+}
+function Invoke-QualificationGate {
+    param([string]$Name, [scriptblock]$Body)
+    try {
+        & $Body
+        $qualification.gates[$Name] = $true
+    } catch [System.Security.SecurityException] {
+        throw
+    } catch {
+        $qualification.failures.Add([ordered]@{stage=$Name;message=$_.Exception.Message})
+        Write-Warning ("Native " + $Name + " gate failed: " + $_.Exception.Message)
+    } finally {
+        # A timed-out native parent must not leave a menu child blocking the next suite.
+        Stop-EvaluatorProcesses
+    }
+}
 try {
     if ($ciHost -and !$sandboxHost) {
         $before = Get-RegistrySnapshot
@@ -110,85 +154,100 @@ try {
     }
     $moduleGuard | Add-Member -NotePropertyName registryUnchanged -NotePropertyValue $true
     $moduleGuard | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $moduleReportPath -Encoding utf8
-    $probePath = Join-Path $output 'skin-probe.json'
-    $probeExit = Invoke-Evaluator -Arguments ('--probe-skins "' + $probePath + '"')
-    if ($probeExit -ne 0) { throw "Native skin loading failed (exit $probeExit)." }
-    $probe = Get-Content -LiteralPath $probePath -Raw | ConvertFrom-Json
-    if ($probe.schemaVersion -ne 1 -or $probe.sourceCommit -cne $manifest.source.commit -or @($probe.failures).Count) { throw 'Native skin probe failed or describes a different source.' }
-    if ($probe.resultCount -ne 480 -or @($probe.results).Count -ne 480 -or @($probe.results | Where-Object { !$_.loaded -or !$_.contractPassed }).Count) { throw 'The native loader did not pass every required skin/resource contract.' }
-    if (!$probe.lifetime.contractPassed -or !$probe.lifetime.samplesValid -or $probe.lifetime.repeatedGrowth -or $probe.lifetime.measuredRounds -ne 3 -or $probe.lifetime.totalLoads -ne 1344 -or $probe.lifetime.loadFailures) { throw 'Native repeated skin load/reset lifetime did not pass.' }
-    $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
-    if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
-    $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
-    if ($report.schemaVersion -ne 1 -or $report.sourceCommit -cne $manifest.source.commit) { throw 'Capture report source identity differs from the package.' }
-    if (@($report.failures).Count -or $report.expectedCaptures -ne 28 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
-    Add-Type -AssemblyName System.Drawing
-    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-    $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-    $images = @()
-    foreach ($capture in $report.captures) {
-        $relative = [string]$capture.path
-        if ($relative -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*\.(png|bmp)$' -or !$seen.Add($relative)) { throw "Unsafe or duplicate capture path: $relative" }
-        if ($capture.kind -cne 'native-window') { throw "Capture is not a native window: $relative" }
-        $file = Join-Path $output $relative
-        $bitmap = [Drawing.Bitmap]::FromFile($file)
-        try {
-            if ($bitmap.Width -ne $capture.width -or $bitmap.Height -ne $capture.height) { throw "Capture dimensions disagree: $relative" }
-            if ($bitmap.Width -lt 160 -or $bitmap.Height -lt 120 -or $bitmap.Width -gt 8192 -or $bitmap.Height -gt 8192) { throw "Implausible capture dimensions: $relative" }
-            $colours = New-Object 'System.Collections.Generic.HashSet[int]'
-            $dx = [Math]::Max(1, [int]($bitmap.Width / 64))
-            $dy = [Math]::Max(1, [int]($bitmap.Height / 64))
-            for ($y=0; $y -lt $bitmap.Height; $y+=$dy) {
-                for ($x=0; $x -lt $bitmap.Width; $x+=$dx) { [void]$colours.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+    # Each suite owns a fresh native process. Retain all independent adverse evidence.
+    Invoke-QualificationGate -Name 'skins' -Body {
+        $probePath = Join-Path $output 'skin-probe.json'
+        $probeExit = Invoke-Evaluator -Arguments ('--probe-skins "' + $probePath + '"')
+        $probe = Get-Content -LiteralPath $probePath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $probe -Name 'skin-probe.json'
+        if ($probeExit -ne 0) { throw "Native skin loading failed (exit $probeExit)." }
+        if ($probe.schemaVersion -ne 1 -or @($probe.failures).Count) { throw 'Native skin probe failed its report contract.' }
+        if ($probe.resultCount -ne 480 -or @($probe.results).Count -ne 480 -or @($probe.results | Where-Object { !$_.loaded -or !$_.contractPassed }).Count) { throw 'The native loader did not pass every required skin/resource contract.' }
+        if (!$probe.lifetime.contractPassed -or !$probe.lifetime.samplesValid -or $probe.lifetime.repeatedGrowth -or $probe.lifetime.measuredRounds -ne 3 -or $probe.lifetime.totalLoads -ne 1344 -or $probe.lifetime.loadFailures) { throw 'Native repeated skin load/reset lifetime did not pass.' }
+    }
+    Invoke-QualificationGate -Name 'captures' -Body {
+        $captureExit = Invoke-Evaluator -Arguments ('--capture-matrix "' + $output + '"')
+        $report = Get-Content -LiteralPath (Join-Path $output 'capture-report.json') -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $report -Name 'capture-report.json'
+        if ($captureExit -ne 0) { throw "Native capture matrix failed (exit $captureExit)." }
+        if ($report.schemaVersion -ne 1) { throw 'Unsupported native capture report schema.' }
+        if (@($report.failures).Count -or $report.expectedCaptures -ne 28 -or @($report.captures).Count -ne $report.expectedCaptures) { throw 'Native capture matrix is incomplete.' }
+        Add-Type -AssemblyName System.Drawing
+        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        $hashes = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($capture in $report.captures) {
+            $relative = [string]$capture.path
+            if ($relative -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*\.(png|bmp)$' -or !$seen.Add($relative)) { throw "Unsafe or duplicate capture path: $relative" }
+            if ($capture.kind -cne 'native-window') { throw "Capture is not a native window: $relative" }
+            $file = Join-Path $output $relative
+            $bitmap = [Drawing.Bitmap]::FromFile($file)
+            try {
+                if ($bitmap.Width -ne $capture.width -or $bitmap.Height -ne $capture.height) { throw "Capture dimensions disagree: $relative" }
+                if ($bitmap.Width -lt 160 -or $bitmap.Height -lt 120 -or $bitmap.Width -gt 8192 -or $bitmap.Height -gt 8192) { throw "Implausible capture dimensions: $relative" }
+                $colours = New-Object 'System.Collections.Generic.HashSet[int]'
+                $dx = [Math]::Max(1, [int]($bitmap.Width / 64))
+                $dy = [Math]::Max(1, [int]($bitmap.Height / 64))
+                for ($y=0; $y -lt $bitmap.Height; $y+=$dy) {
+                    for ($x=0; $x -lt $bitmap.Width; $x+=$dx) { [void]$colours.Add($bitmap.GetPixel($x,$y).ToArgb()) }
+                }
+                if ($colours.Count -lt 12) { throw "Capture appears blank or unrendered: $relative" }
+                $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+                [void]$hashes.Add($hash)
+                $qualification.images += [ordered]@{path=$relative;scenario=$capture.scenario;width=$bitmap.Width;height=$bitmap.Height;dpi=$capture.dpi;sha256=$hash;sampledColours=$colours.Count}
+            } finally { $bitmap.Dispose() }
+        }
+        $requiredNames = @()
+        foreach ($family in 1..3) { foreach ($layout in 1..3) { $requiredNames += "menu-$family-layout-$layout-96dpi.png" } }
+        $requiredNames += @('foundry-win7-144dpi.png', 'foundry-win7-192dpi.png', 'workshop-olive.png', 'foundry-patina.png', 'slate-dusk.png', 'native-menu-settings.png', 'native-skin-options.png', 'native-workspace-presets.png', 'native-explorer-settings.png', 'native-search-resource.png')
+        $requiredNames += @('foundry-win7-120dpi.png', 'foundry-win7-168dpi.png', 'workshop-oxblood.png', 'foundry-graphite.png', 'slate-stone.png', 'slate-large-type-roomy.png', 'native-long-unicode-submenu.png', 'native-disabled-empty-submenu.png', 'native-evaluator-workbench.png')
+        $missing = @($requiredNames | Where-Object { !$seen.Contains($_) })
+        if ($missing.Count) { throw ('Required native captures are missing: ' + ($missing -join ', ')) }
+        if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
+    }
+    Invoke-QualificationGate -Name 'search' -Body {
+        # Exercise a focused old result followed by immediate replacement + Enter in
+        # the actual menu. The native fixture must prove the old Alpha action never ran.
+        $searchPath = Join-Path $output 'search-regression.json'
+        $searchExit = Invoke-Evaluator -Arguments ('--search-regression "' + $searchPath + '"') -TimeoutMs 360000
+        $search = Get-Content -LiteralPath $searchPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $search -Name 'search-regression.json'
+        $qualification.searchScenarios = @($search.scenarios).Count
+        if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
+        if ($search.schemaVersion -ne 1 -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or failed.' }
+        foreach ($scenario in $search.scenarios) {
+            if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
+                throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
             }
-            if ($colours.Count -lt 12) { throw "Capture appears blank or unrendered: $relative" }
-            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-            [void]$hashes.Add($hash)
-            $images += [ordered]@{path=$relative;scenario=$capture.scenario;width=$bitmap.Width;height=$bitmap.Height;dpi=$capture.dpi;sha256=$hash;sampledColours=$colours.Count}
-        } finally { $bitmap.Dispose() }
-    }
-    $requiredNames = @()
-    foreach ($family in 1..3) { foreach ($layout in 1..3) { $requiredNames += "menu-$family-layout-$layout-96dpi.png" } }
-    $requiredNames += @('foundry-win7-144dpi.png', 'foundry-win7-192dpi.png', 'workshop-olive.png', 'foundry-patina.png', 'slate-dusk.png', 'native-menu-settings.png', 'native-skin-options.png', 'native-workspace-presets.png', 'native-explorer-settings.png', 'native-search-resource.png')
-    $requiredNames += @('foundry-win7-120dpi.png', 'foundry-win7-168dpi.png', 'workshop-oxblood.png', 'foundry-graphite.png', 'slate-stone.png', 'slate-large-type-roomy.png', 'native-long-unicode-submenu.png', 'native-disabled-empty-submenu.png', 'native-evaluator-workbench.png')
-    $missing = @($requiredNames | Where-Object { !$seen.Contains($_) })
-    if ($missing.Count) { throw ('Required native captures are missing: ' + ($missing -join ', ')) }
-    if ($hashes.Count -lt 3) { throw 'The capture matrix did not produce distinct rendered images.' }
-    # Exercise a focused old result followed by immediate replacement + Enter in
-    # the actual menu. The native fixture must prove the old Alpha action never ran.
-    $searchPath = Join-Path $output 'search-regression.json'
-    $searchExit = Invoke-Evaluator -Arguments ('--search-regression "' + $searchPath + '"') -TimeoutMs 360000
-    if ($searchExit -ne 0) { throw "Native search handoff regression failed (exit $searchExit)." }
-    $search = Get-Content -LiteralPath $searchPath -Raw | ConvertFrom-Json
-    if ($search.schemaVersion -ne 1 -or $search.sourceCommit -cne $manifest.source.commit -or $search.expectedScenarios -ne 6 -or @($search.scenarios).Count -ne 6 -or @($search.failures).Count) { throw 'Native search regression report is incomplete or source-mismatched.' }
-    foreach ($scenario in $search.scenarios) {
-        if (!$scenario.passed -or !$scenario.priorResultFocused -or !$scenario.currentBetaActivated -or $scenario.staleAlphaActivated -or $scenario.replacementToEnterMilliseconds -lt 0 -or $scenario.replacementToEnterMilliseconds -ge 1000) {
-            throw 'Native search regression did not prove current-query activation for every immediate Enter case.'
         }
     }
-    # Real settings controls must retain values through Stage, Cancel/No, OK and reopening.
-    $presetPath = Join-Path $output 'preset-regression.json'
-    $presetExit = Invoke-Evaluator -Arguments ('--preset-regression "' + $presetPath + '"') -TimeoutMs 600000
-    if ($presetExit -ne 0) { throw "Native preset settings regression failed (exit $presetExit)." }
-    $presets = Get-Content -LiteralPath $presetPath -Raw | ConvertFrom-Json
-    if ($presets.schemaVersion -ne 1 -or $presets.sourceCommit -cne $manifest.source.commit -or $presets.expectedScenarios -ne 9 -or @($presets.scenarios).Count -ne 9 -or @($presets.failures).Count -or !$presets.fixtureValuesRestored) { throw 'Native preset report is incomplete, source-mismatched or failed to restore fixture values.' }
-    $presetNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-    foreach ($scenario in $presets.scenarios) {
-        if (!$presetNames.Add([string]$scenario.scenario) -or !$scenario.passed -or !$scenario.previewUnchanged) { throw 'Native preset preview changed state or repeated a scenario.' }
-        if ($scenario.mode -ceq 'policy') {
-            if (!$scenario.policyDisabledButton -or !$scenario.policyRejectedAtomically) { throw 'Native policy lock failed to reject the entire preset.' }
-        } elseif ($scenario.mode -ceq 'save' -or $scenario.mode -ceq 'cancel') {
-            if (!$scenario.nativeStageApplied -or !$scenario.stageNotPersisted -or !$scenario.retainedModesPreserved -or !$scenario.reopenedValuesMatch -or !$scenario.unrelatedValuesPreserved) { throw 'Native preset staging or preserved-field contract failed.' }
-            if ($scenario.mode -ceq 'cancel' -and !$scenario.cancelPromptObserved) { throw 'Native Cancel/No path was not observed.' }
-            if ($scenario.mode -ceq 'save' -and !$scenario.ownedValuesPersisted) { throw 'Native OK/save path did not persist the staged fields.' }
-        } else { throw 'Unknown native preset regression mode.' }
-    }
-    foreach ($index in 1..4) {
-        foreach ($mode in @('save','cancel')) {
-            if (!$presetNames.Contains("preset-$index-$mode-reopen")) { throw 'Native preset coverage is incomplete.' }
+    Invoke-QualificationGate -Name 'presets' -Body {
+        # Real settings controls must retain values through Stage, Cancel/No, OK and reopening.
+        $presetPath = Join-Path $output 'preset-regression.json'
+        $presetExit = Invoke-Evaluator -Arguments ('--preset-regression "' + $presetPath + '"') -TimeoutMs 600000
+        $presets = Get-Content -LiteralPath $presetPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $presets -Name 'preset-regression.json'
+        $qualification.presetScenarios = @($presets.scenarios).Count
+        if ($presetExit -ne 0) { throw "Native preset settings regression failed (exit $presetExit)." }
+        if ($presets.schemaVersion -ne 1 -or $presets.expectedScenarios -ne 9 -or @($presets.scenarios).Count -ne 9 -or @($presets.failures).Count -or !$presets.fixtureValuesRestored) { throw 'Native preset report is incomplete or failed to restore fixture values.' }
+        $presetNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($scenario in $presets.scenarios) {
+            if (!$presetNames.Add([string]$scenario.scenario) -or !$scenario.passed -or !$scenario.previewUnchanged) { throw 'Native preset preview changed state or repeated a scenario.' }
+            if ($scenario.mode -ceq 'policy') {
+                if (!$scenario.policyDisabledButton -or !$scenario.policyRejectedAtomically) { throw 'Native policy lock failed to reject the entire preset.' }
+            } elseif ($scenario.mode -ceq 'save' -or $scenario.mode -ceq 'cancel') {
+                if (!$scenario.nativeStageApplied -or !$scenario.stageNotPersisted -or !$scenario.retainedModesPreserved -or !$scenario.reopenedValuesMatch -or !$scenario.unrelatedValuesPreserved) { throw 'Native preset staging or preserved-field contract failed.' }
+                if ($scenario.mode -ceq 'cancel' -and !$scenario.cancelPromptObserved) { throw 'Native Cancel/No path was not observed.' }
+                if ($scenario.mode -ceq 'save' -and !$scenario.ownedValuesPersisted) { throw 'Native OK/save path did not persist the staged fields.' }
+            } else { throw 'Unknown native preset regression mode.' }
         }
+        foreach ($index in 1..4) {
+            foreach ($mode in @('save','cancel')) {
+                if (!$presetNames.Contains("preset-$index-$mode-reopen")) { throw 'Native preset coverage is incomplete.' }
+            }
+        }
+        if (!$presetNames.Contains('policy-lock-rejects-all')) { throw 'Native preset policy case is missing.' }
     }
-    if (!$presetNames.Contains('policy-lock-rejects-all')) { throw 'Native preset policy case is missing.' }
+    & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
         schemaVersion=1
@@ -197,16 +256,19 @@ try {
         qualification='actual native UI captures and automated checks; physical shell/owner acceptance pending'
         negativeHostGuardChecked=($ciHost -and !$sandboxHost)
         markedDllGuardChecked=$true
-        nativeSkinProbePassed=$true
-        nativeSkinLifetimePassed=$true
-        nativePresetRegressionPassed=$true
-        nativePresetScenarios=@($presets.scenarios).Count
-        nativeSearchRegressionPassed=$true
-        nativeSearchScenarios=@($search.scenarios).Count
-        images=$images
+        nativeSkinProbePassed=$qualification.gates.skins
+        nativeSkinLifetimePassed=$qualification.gates.skins
+        nativeCaptureMatrixPassed=$qualification.gates.captures
+        nativePresetRegressionPassed=$qualification.gates.presets
+        nativePresetScenarios=$qualification.presetScenarios
+        nativeSearchRegressionPassed=$qualification.gates.search
+        nativeSearchScenarios=$qualification.searchScenarios
+        gates=$qualification.gates
+        failures=@($qualification.failures.ToArray())
+        images=$qualification.images
     } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $output 'capture-checks.json') -Encoding utf8
-    & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
-    Write-Host "Validated $($images.Count) actual native UI captures for $($manifest.source.commit)."
+    if ($qualification.failures.Count) { throw "$($qualification.failures.Count) native qualification gate(s) failed; inspect capture-checks.json and the retained reports." }
+    Write-Host "Validated $($qualification.images.Count) actual native UI captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
     foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'capture-checks.json')) {
@@ -229,9 +291,5 @@ try {
             }
         }
     }
-    # Only stop processes whose executable is in this isolated package directory.
-    # Never address an executable by a global process name.
-    Get-Process | Where-Object {
-        try { $_.Path -and $_.Path.StartsWith($package + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
-    } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-EvaluatorProcesses
 }

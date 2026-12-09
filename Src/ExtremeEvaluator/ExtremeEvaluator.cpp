@@ -305,6 +305,14 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
             DWORD process=0;GetWindowThreadProcessId(part,&process);
             RECT current={};
             if(process!=owner || !IsWindowVisible(part) || !GetWindowRect(part,&current)) return false;
+            // PerMonitorV2 coordinates are physical pixels. DWM supplies the
+            // visible frame without the transparent resize margins of dialogs.
+            RECT painted={};
+            if(SUCCEEDED(DwmGetWindowAttribute(part,DWMWA_EXTENDED_FRAME_BOUNDS,&painted,sizeof(painted)))
+                && painted.right>painted.left && painted.bottom>painted.top
+                && painted.left>=current.left && painted.top>=current.top
+                && painted.right<=current.right && painted.bottom<=current.bottom)
+                current=painted;
             if(first) { result=current;first=false; }
             else UnionRect(&result,&result,&current);
         }
@@ -348,6 +356,8 @@ static bool CaptureWindow(HWND window,const fs::path &path,int &width,int &heigh
         return fail("Native window disappeared while being positioned.");
     if (rect.left<desktop.left || rect.top<desktop.top || rect.right>desktop.right || rect.bottom>desktop.bottom)
         return fail("Native window remains clipped after positioning."+geometry());
+    if(rect.right-rect.left!=width || rect.bottom-rect.top!=height)
+        return fail("Native window dimensions changed during capture; retry on a stable display."+geometry());
     HDC screen=GetDC(NULL),memory=CreateCompatibleDC(screen);
     HBITMAP bitmap=CreateCompatibleBitmap(screen,width,height);
     if (!screen || !memory || !bitmap)
@@ -423,12 +433,14 @@ static BOOL CALLBACK FindSearchEdit(HWND window,LPARAM parameter)
 
 #include "ExtremeSearchRegression.h"
 #include "ExtremePresetRegression.h"
+#include "ExtremeAccessibilityProbe.h"
 
 struct MenuAction
 {
     DWORD process;
     const wchar_t *name;
     bool done=false;
+    std::wstring observed;
 };
 
 static BOOL CALLBACK ActivateMenuItem(HWND window,LPARAM parameter)
@@ -446,6 +458,7 @@ static BOOL CALLBACK ActivateMenuItem(HWND window,LPARAM parameter)
             VARIANT child={};child.vt=VT_I4;child.lVal=index;
             BSTR label=NULL;
             bool match=SUCCEEDED(accessible->get_accName(child,&label)) && label && _wcsicmp(label,query.name)==0;
+            if(label && query.observed.size()<8192) { query.observed+=L" | ";query.observed+=label; }
             if(label) SysFreeString(label);
             if(!match) continue;
             accessible->accSelect(SELFLAG_TAKEFOCUS,child);
@@ -459,14 +472,17 @@ static BOOL CALLBACK ActivateMenuItem(HWND window,LPARAM parameter)
 static void OpenNativeItem(const Child &child,const wchar_t *name)
 {
     ULONGLONG start=GetTickCount64();
+    std::wstring lastSeen;
     while(GetTickCount64()-start<15000)
     {
         MenuAction action={child.pid,name};
         EnumWindows(ActivateMenuItem,reinterpret_cast<LPARAM>(&action));
+        lastSeen=std::move(action.observed);
         if(action.done) { Sleep(350);return; }
         Require(WaitForSingleObject(child.process,50)!=WAIT_OBJECT_0,"Native menu exited during submenu navigation.");
     }
-    throw std::runtime_error("Native accessible submenu item was not available: "+ExtremeEvidence::Utf8(name));
+    throw std::runtime_error("Native accessible submenu item was not available: "+ExtremeEvidence::Utf8(name)
+        +"; observed native entries:"+ExtremeEvidence::Utf8(lastSeen.c_str()));
 }
 
 struct MenuWindows { DWORD process;std::vector<HWND> windows; };
@@ -551,6 +567,8 @@ static int CaptureMatrix(const fs::path &output)
         int width=0,height=0;
         DWORD startup=0,gdi=0,users=0,windowDpi=96,exitCode=0;
         MenuWindows cascade={0,{}};
+        DWORD emptyAccessibleState=0;
+        std::wstring adversePath,selectedItem;
         try
         {
             Configure(scenario.theme,scenario.variation,scenario.style,scenario.dpi,scenario.density,scenario.type);
@@ -569,6 +587,11 @@ static int CaptureMatrix(const fs::path &output)
                 Require(SendMessageW(edit,WM_SETTEXT,0,reinterpret_cast<LPARAM>(L"Resource"))!=0,"Cannot set native search query.");
                 Sleep(1800);
             }
+            if (scenario.variation>0 && !scenario.evaluator && !scenario.search)
+            {
+                Require(ExtremeSearchRegression::WaitForFocused(child,L"Audio Bench"),"Cannot focus native fixture for colourway comparison.");
+                selectedItem=L"Audio Bench";
+            }
             if (scenario.submenu)
             {
                 OpenNativeItem(child,L"Programs");
@@ -577,6 +600,8 @@ static int CaptureMatrix(const fs::path &output)
                 EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&cascade));
                 Require(cascade.windows.size()>=3,"Native submenu cascade did not open completely.");
                 window=cascade.windows.front();
+                if(wcscmp(scenario.submenu,L"Empty category")==0)
+                    emptyAccessibleState=RequireUnavailableNativeEntry(child,window);
             }
             EnumWindows(DismissTooltip,child.pid);
             windowDpi=GetDpiForWindow(window);
@@ -587,6 +612,19 @@ static int CaptureMatrix(const fs::path &output)
                 throw std::runtime_error(captureFailure);
         }
         catch (const std::exception &exception) { error=exception.what(); }
+        if (!error.empty() && child.process)
+        {
+            MenuWindows adverse={child.pid,{}};
+            EnumWindows(CollectMenuWindows,reinterpret_cast<LPARAM>(&adverse));
+            if (!adverse.windows.empty())
+            {
+                int adverseWidth=0,adverseHeight=0;
+                std::string captureError;
+                std::wstring path=scenario.name+L"-adverse.png";
+                if(CaptureWindow(adverse.windows.front(),output/path,adverseWidth,adverseHeight,captureError,&adverse.windows))
+                    adversePath=path;
+            }
+        }
         if (child.process)
         {
             GetExitCodeProcess(child.process,&exitCode);
@@ -600,13 +638,19 @@ static int CaptureMatrix(const fs::path &output)
                 <<",\"kind\":\"native-window\",\"method\":\"screen BitBlt of visible process-owned native window(s)\","
                 <<"\"windowCount\":"<<(scenario.submenu?cascade.windows.size():1)<<",\"width\":"<<width<<",\"height\":"<<height<<",\"dpi\":"<<scenario.dpi<<",\"windowsDpi\":"<<windowDpi
                 <<",\"theme\":"<<ExtremeEvidence::Quote(kThemes[scenario.theme])<<",\"style\":"<<scenario.style
+                <<",\"colorway\":"<<ExtremeEvidence::Quote(kVariations[scenario.theme][scenario.variation])
+                <<",\"menuDensity\":"<<(scenario.density<0?(scenario.theme==2?1:0):scenario.density)
+                <<",\"menuTextSizePt\":"<<(scenario.type==2?12:(scenario.type==0 || (scenario.type<0 && scenario.theme==0)?9:10))
+                <<",\"selectedFixture\":"<<ExtremeEvidence::Quote(selectedItem.c_str())
+                <<",\"emptyAccessibleState\":"<<emptyAccessibleState
+                <<",\"positionedForCapture\":true,\"captureBounds\":\"DWM visible frame where available; physical pixels; GetWindowRect fallback\""
                 <<",\"startupMilliseconds\":"<<startup<<",\"gdiObjects\":"<<gdi<<",\"userObjects\":"<<users<<"}";
         }
         else
         {
             if (failed++) failures<<',';
             failures<<"{\"scenario\":"<<ExtremeEvidence::Quote(scenario.name.c_str())<<",\"reason\":"<<ExtremeEvidence::Quote(error)
-                <<",\"processExitCodeBeforeRetirement\":"<<exitCode<<"}";
+                <<",\"processExitCodeBeforeRetirement\":"<<exitCode<<",\"adverseCapture\":"<<ExtremeEvidence::Quote(adversePath.c_str())<<"}";
         }
     }
     std::ostringstream report;

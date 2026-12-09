@@ -10,7 +10,7 @@ This fork starts from Open-Shell source commit `729c3686d093da88ac70095aff18d09f
 | Search query preparation | `ExtremeSearch.h` and small `SearchManager` / `MenuContainer` hooks | Reuses the upstream tokenizer and Windows NLS matcher, result ordering, scopes and providers. |
 | Workspace presets | `ExtremeMenuPresets.h`, `ExtremeMenuPresetsUI.h`, isolated resource IDs/templates | Stages existing settings through the normal lock, policy, dirty-state and OK/Cancel machinery. |
 | Disposable workbench | `Src/ExtremeEvaluator` | Separate native process drives the source-matched menu's no-hook and settings routes, and the existing Explorer settings export. |
-| Evaluation guard | `Src/Lib/ExtremeEvaluation.h` | Marker checks in menu/Explorer DLL entry points precede settings initialization; the workbench validates its disposable environment before work. |
+| Evaluation guard | `Src/Lib/ExtremeEvaluation.h` | Marker checks in menu, helper and Explorer DLL entry points precede settings initialization; the workbench validates its disposable environment before work. |
 | Native evidence | `ExtremeEvidence.h`, `ExtremeSkinProbe.cpp`, workbench capture and interaction reports | Exercises actual compiled resources and process-owned windows, with source identity in every report. |
 | Build and package | `tools/windows`, GitHub workflow and AppVeyor recipe | Existing Setup configuration avoids COM registration; unsigned x64 binaries and native resource skins are packaged with receipts and hashes. |
 | Appearance interchange | `docs/contracts/appearance-v1.schema.json` and example | Documentation-only input contract for a future explicit adapter; no cross-repository modification or background synchronization. |
@@ -38,6 +38,8 @@ Shutdown signals exit before joining workers and does not wait for handles that 
 `EVALUATOR-ONLY` travels with the package. The native guard recognizes Windows Sandbox's account or the documented GitHub-hosted runner indicators, and limits marked DLL hosts to the workbench/menu process with a process-local handshake. The loader-lock path uses Kernel32 operations; account validation runs before the workbench loads native components.
 
 These checks prevent accidental host launches. Account names and environment variables are not VM attestation, and removing package controls is not a supported use. Windows Sandbox supplies the actual boundary: read-only package mapping, a dedicated writable Evidence directory, disabled networking and sharing, and disposal on close.
+
+The evaluator uses a fresh child for each menu/settings cycle. The skin probe initializes managers once, loads and resets many skin objects, then closes managers once. Hot unloading/reinitializing the entire DLL in one process is not qualified; upstream manager caches do not promise that lifecycle.
 
 Each workbench child starts suspended, enters an exact owned job with kill-on-close, then resumes. Cleanup first requests normal window closure and records forced termination as a failed lifecycle result. It never terminates processes by a global name.
 
