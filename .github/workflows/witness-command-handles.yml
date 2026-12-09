@@ -20,7 +20,7 @@ jobs:
       - name: Build the marked disposable evaluator without registration
         shell: pwsh
         run: ./tools/windows/Build-Evaluator.ps1
-      - name: Record expected RED persistent-command handle growth
+      - name: Verify GREEN persistent-command handle ownership
         shell: pwsh
         run: |
           Set-StrictMode -Version Latest
@@ -47,7 +47,7 @@ jobs:
             if ($report.expectedWarmups -ne 4 -or $report.warmupsCompleted -ne 4 -or $report.expectedCommands -ne 48 -or $report.commandsCompleted -ne 48 -or $report.expectedRounds -ne 3 -or $report.roundsCompleted -ne 3 -or @($report.rounds).Count -ne 3 -or @($report.observations).Count -ne 52) { throw 'Command exercise did not complete all native invocations.' }
             if (!$report.commandContractPassed -or !$report.nativeChildClosed -or !$report.fixtureValuesRestored -or !$report.fixtureFilesRemoved -or !$report.pointerRestored -or $report.unrelatedAlphaActivated -or $report.plainEnterQualified) { throw 'Command exercise or cleanup failed independently of the handle contract.' }
             if (@($report.observations | Where-Object { !$_.exactSentinel -or !$_.menuRetained }).Count) { throw 'A command did not preserve its native host or exact source-bound sentinel.' }
-            if ($exitCode -ne 1 -or $report.contractPassed -or !$report.repeatedGrowth -or $report.netGrowth -le 4 -or @($report.failures).Count -ne 1 -or $report.failures[0].check -cne 'bounded-native-command-handles') { throw 'Expected RED handle-retention defect was not isolated.' }
+            if ($exitCode -ne 0 -or !$report.contractPassed -or $report.repeatedGrowth -or $report.netGrowth -gt 4 -or @($report.failures).Count) { throw 'Native command handle ownership did not satisfy the bounded GREEN contract.' }
             & "$package/Verify-Package.ps1" -PackageRoot $package -ExpectedSource $source | Out-Null
           } finally {
             if (Test-Path -LiteralPath $reportPath) {
