@@ -30,7 +30,7 @@ Choose a family and its **Variation** in the existing Skin tab. **Show all setti
 | Subtle surface texture | Enables one low-amplitude tiled pattern. | At most one pattern is used; its alpha is bounded at 12/255. |
 | Soft surface gradients | Adds a mild surface/selection transition. | No blur, glass, animated background or external wallpaper dependency. |
 | Main surface / Second column | Independent panel colours. | Unchecked controls inherit the selected colourway. |
-| Menu text / Disabled text / Selected text | Independent semantic text colours. | Native colour masks compose simultaneous overrides. |
+| Menu text / Disabled text / Selected text | Independent semantic text colours. | Native colour masks compose simultaneous overrides. Disabled text controls unselected unavailable rows; selected unavailable rows use Selected text for contrast. |
 | Selection and rail | Selection, hover and Foundry rail colour. | Selected foreground remains independently editable. |
 | Frame and separators / New program highlight | Border and new-item treatment. | Existing menu functionality and state ownership remain upstream. |
 | Use Windows system colours | System menu, text, selection and search colours; disables texture and gradients. | Explicit fallback, not a new automatic OS contrast-theme detector. |
