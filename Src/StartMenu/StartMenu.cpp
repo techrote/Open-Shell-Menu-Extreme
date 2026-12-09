@@ -14,6 +14,7 @@
 #include "Legacy.h"
 // UXUI-Extreme: disposable evaluator command gate, independent of shell hooks.
 #include "ExtremeEvaluation.h"
+#include "ExtremeCommandLifetimeTrace.h"
 #include "StartMenuDLL/ExtremeMenuResources.h"
 
 #include "StartMenuDLL\StartMenuDLL.h"
@@ -797,16 +798,22 @@ int WINAPI wWinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpstrC
 		}
 	}
 	DllLogToFile(STARTUP_LOG,L"StartMenu: end message loop");
+	if (!bHookExplorer) ExtremeCommandLifetime::Write("host-loop-end",IsWindow(menu));
 	window.DestroyWindow();
 	if (!bHookExplorer)
 	{
+		ExtremeCommandLifetime::Write("host-close-managers-before");
 		CloseManagers(true);
+		ExtremeCommandLifetime::Write("host-close-managers-after");
 	}
+	if (!bHookExplorer) ExtremeCommandLifetime::Write("host-ole-before");
 	OleUninitialize();
+	if (!bHookExplorer) ExtremeCommandLifetime::Write("host-ole-after");
 
 	if (hMutex) ReleaseMutex(hMutex);
 #ifdef TRACK_GDI_RESOURCES
 	DllDumpResourceLeaks();
 #endif
+	if (!bHookExplorer) ExtremeCommandLifetime::Write("host-return");
 	return 0;
 }

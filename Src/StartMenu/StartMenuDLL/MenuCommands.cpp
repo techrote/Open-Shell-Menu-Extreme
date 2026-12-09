@@ -7,6 +7,7 @@
 
 #include "stdafx.h"
 #include "MenuContainer.h"
+#include "ExtremeCommandLifetimeTrace.h"
 #include "StartMenuDLL.h"
 #include "Settings.h"
 #include "SettingsUI.h"
@@ -156,7 +157,9 @@ static void DoSearchSubst( wchar_t *buf, int size, const wchar_t *search )
 
 static DWORD CALLBACK ExecuteCommandThread( void *param )
 {
-	CoInitialize(NULL);
+	ExtremeCommandLifetime::Write("worker-enter");
+	HRESULT diagnosticCoInitialize=CoInitialize(NULL);
+	ExtremeCommandLifetime::Write("worker-co-initialize",static_cast<DWORD>(diagnosticCoInitialize));
 	const wchar_t *command=(wchar_t*)param;
 	wchar_t exe[_MAX_PATH];
 	const wchar_t *args=NULL;
@@ -174,9 +177,14 @@ static DWORD CALLBACK ExecuteCommandThread( void *param )
 	execute.lpFile=exe;
 	execute.lpParameters=args;
 	execute.nShow=SW_SHOWNORMAL;
-	ShellExecuteEx(&execute);
+	ExtremeCommandLifetime::Write("worker-shell-before",execute.fMask);
+	BOOL diagnosticLaunched=ShellExecuteEx(&execute);
+	DWORD diagnosticError=diagnosticLaunched?ERROR_SUCCESS:GetLastError();
+	ExtremeCommandLifetime::Write("worker-shell-after",diagnosticLaunched,diagnosticError);
 	free(param);
+	ExtremeCommandLifetime::Write("worker-uninitialize-before");
 	CoUninitialize();
+	ExtremeCommandLifetime::Write("worker-return");
 	return 0;
 }
 
@@ -210,7 +218,11 @@ void CMenuContainer::ExecuteCommand( const wchar_t *command, bool bElevated, boo
 	}
 	else
 	{
-		CreateThread(NULL,0,ExecuteCommandThread,_wcsdup(command),0,NULL);
+		ExtremeCommandLifetime::Write("dispatch-thread-before",m_bDestroyed);
+		// Preserve the baseline detached handle ownership for this diagnostic.
+		HANDLE diagnosticWorker=CreateThread(NULL,0,ExecuteCommandThread,_wcsdup(command),0,NULL);
+		DWORD diagnosticError=diagnosticWorker?ERROR_SUCCESS:GetLastError();
+		ExtremeCommandLifetime::Write("dispatch-thread-after",diagnosticWorker!=NULL,diagnosticError);
 	}
 }
 

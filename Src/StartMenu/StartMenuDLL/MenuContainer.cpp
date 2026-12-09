@@ -6,6 +6,7 @@
 
 #include "stdafx.h"
 #include "MenuContainer.h"
+#include "ExtremeCommandLifetimeTrace.h"
 #include "Accessibility.h"
 #include "StartMenuDLL.h"
 #include "StartButton.h"
@@ -6210,6 +6211,7 @@ LRESULT CMenuContainer::OnChar( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& b
 
 LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled )
 {
+	if (!m_bSubMenu) ExtremeCommandLifetime::Write("root-destroy-enter");
 	LOG_MENU(LOG_OPEN,L"Close Menu, ptr=%p",this);
 	if (m_AccessibleCookie)
 	{
@@ -6325,6 +6327,7 @@ LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
     if (s_pFrameworkInputPane && m_InputCookie)
         s_pFrameworkInputPane->Unadvise(m_InputCookie);
 
+	if (!m_bSubMenu) ExtremeCommandLifetime::Write("root-destroy-return");
 	return 0;
 }
 
