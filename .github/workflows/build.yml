@@ -1,61 +1,98 @@
-# UXUI-Extreme: unsigned, non-publishing qualification only. No shell is installed.
-name: Extreme Windows qualification
+# Deliberately failing causal witness. Never merge this branch or workflow.
+name: Search Enter causal witness with edit readiness
 
 on:
-  pull_request:
-    branches: [master]
   push:
-    branches: [master]
+    branches: [renaissance/witness-menu-enter-002]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: extreme-windows-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  native:
-    name: Build and capture native evaluator
+  witness:
+    name: Observe native Enter without pending-query flush
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
-      - name: Checkout exact proposed source
+      - name: Checkout exact witness source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Build without registering shell components
+      - name: Build source-matched disposable evaluator
         id: build
         shell: pwsh
         run: ./tools/windows/Build-Evaluator.ps1
-      - name: Capture actual native UI and verify isolation
-        id: captures
+      - name: Run the unchanged six-case native harness
         shell: pwsh
         run: |
-          ./tools/windows/Capture-Evaluator.ps1 -PackageRoot ./artifacts/evaluator -OutputRoot ./artifacts/ui-captures -ExpectedSource ((git rev-parse HEAD).Trim())
-      - name: Upload source-matched Windows Sandbox evaluator
-        if: always() && steps.build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Open-Shell-Extreme-Evaluator-x64-${{ github.event.pull_request.head.sha || github.sha }}
-          path: artifacts/evaluator-zip/*
-          if-no-files-found: error
-          retention-days: 60
-      - name: Retain actual UI captures and adverse reports
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'The witness is restricted to a disposable GitHub-hosted Windows runner.'
+          }
+          $source = (git rev-parse HEAD).Trim()
+          $package = (Resolve-Path -LiteralPath ./artifacts/evaluator).Path
+          $manifest = & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $source
+          New-Item -ItemType Directory -Force -Path ./artifacts/search-witness | Out-Null
+          $output = (Resolve-Path -LiteralPath ./artifacts/search-witness).Path
+          $reportPath = Join-Path $output 'search-regression.json'
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = Join-Path $package 'ExtremeEvaluator.exe'
+          $psi.Arguments = '--search-regression "' + $reportPath + '"'
+          $psi.WorkingDirectory = $package
+          $psi.UseShellExecute = $false
+          $nativeExit = $null
+          $process = [Diagnostics.Process]::Start($psi)
+          try {
+            if (!$process.WaitForExit(360000)) {
+              $process.Kill()
+              throw 'The unchanged native search harness exceeded its six-minute deadline.'
+            }
+            $nativeExit = $process.ExitCode
+          } finally {
+            $process.Dispose()
+            if (Test-Path -LiteralPath $reportPath) {
+              $json = Get-Content -LiteralPath $reportPath -Raw
+              Write-Host ('EXTREME_REPORT_JSON:search-regression.json:' + $json)
+            }
+          }
+          if (!(Test-Path -LiteralPath $reportPath)) { throw 'Native harness did not write its report.' }
+          $report = Get-Content -LiteralPath $reportPath -Raw | ConvertFrom-Json
+          $observation = [ordered]@{
+            schemaVersion = 1
+            sourceCommit = $source
+            baseCommit = '916ff95c844c09b2aa7de7e1b9e68fe919b482c0'
+            mutation = 'Remove only pending-query Enter flush from MenuContainer.cpp; same six-case refined native harness as positive candidate'
+            harnessBlob = (git rev-parse HEAD:Src/ExtremeEvaluator/ExtremeSearchRegression.h).Trim()
+            harnessRefinement = 'Wait at most ten seconds for the exact process-owned search edit before the prior Alpha focus assertion'
+            nativeExitCode = $nativeExit
+            scenarioCount = @($report.scenarios).Count
+            focusedPriorResultCount = @($report.scenarios | Where-Object { $_.priorResultFocused }).Count
+            staleAlphaActivationCount = @($report.scenarios | Where-Object { $_.staleAlphaActivated }).Count
+            currentBetaActivationCount = @($report.scenarios | Where-Object { $_.currentBetaActivated }).Count
+            reportSourceMatches = ($report.sourceCommit -ceq $source)
+          }
+          $observation | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $output 'witness-observation.json') -Encoding utf8
+          Write-Host ('EXTREME_REPORT_JSON:witness-observation.json:' + ($observation | ConvertTo-Json -Depth 8 -Compress))
+          if ($nativeExit -eq 0) { throw 'The deliberate regression did not reproduce: retain this observation and investigate.' }
+          # Preserve the product harness failure. An expected adverse observation is
+          # still a failing workflow and cannot qualify a distributable evaluator.
+          exit $nativeExit
+      - name: Retain native witness observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-UI-evidence-${{ github.event.pull_request.head.sha || github.sha }}
-          path: artifacts/ui-captures
+          name: Search-Enter-causal-witness-${{ github.sha }}
+          path: artifacts/search-witness
           if-no-files-found: warn
           retention-days: 60
-      - name: Retain build logs on failure
-        if: failure()
+      - name: Retain build logs
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Native-build-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          name: Search-Enter-witness-build-${{ github.sha }}
           path: artifacts/logs
           if-no-files-found: warn
           retention-days: 14

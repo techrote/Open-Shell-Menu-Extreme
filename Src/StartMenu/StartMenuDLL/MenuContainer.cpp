@@ -489,15 +489,6 @@ LRESULT CALLBACK CMenuContainer::SubclassSearchBox( HWND hWnd, UINT uMsg, WPARAM
 		}
 		if (wParam==VK_RETURN)
 		{
-			// UXUI-Extreme: submit pending text and rebuild current results before
-			// Enter can activate a selection from the preceding query.
-			if (pParent->m_bSearchUpdatePending)
-			{
-				pParent->KillTimer(TIMER_SEARCH);
-				pParent->UpdateSearchResults(false);
-				if (::IsWindow(s_SearchMenu))
-					::SendMessage(s_SearchMenu,MCM_REFRESH,0,0);
-			}
 			// forward Enter to the submenu, or execute the current string
 			CMenuContainer *pSearchMenu=s_Menus[s_Menus.size()-1];
 			bool bShift=GetKeyState(VK_SHIFT)<0;
