@@ -629,6 +629,7 @@ private:
 	CAbsolutePidl m_Path2[2];
 	CComPtr<IShellItem> m_pDropFolder[2]; // the primary folder (used only as a drop target)
 	CComPtr<IShellView> m_pShellView; // keep the view alive because some buggy namespace extensions clean up if there is no view
+	CComPtr<IContextCallback> m_pAccessibleUiContext; // root UI context, inherited without retaining a parent window
 	CComPtr<IContextCallback> m_pAccessibleContext;
 	CComPtr<IAccessible> m_pAccessible;
 	CComPtr<CDropTargetProxy> m_pDropTargetProxy;
@@ -991,6 +992,7 @@ private:
 		CMenuContainer *pMenu;
 		IStream *pStream;
 	};
+	static HRESULT __stdcall InitializeAccessible( ComCallData *pData );
 	static HRESULT __stdcall CreateAccessible( ComCallData *pData );
 	static HRESULT __stdcall ReleaseAccessible( ComCallData *pData );
 

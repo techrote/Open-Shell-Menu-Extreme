@@ -4511,28 +4511,24 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 	ExtremeWitnessContext(m_hWnd,L"ExtremeWitness.CreateContext",!m_bSubMenu);
 	if (GetSettingBool(L"EnableAccessibility"))
 	{
-		HRESULT contextHr=m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
-		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CreateSwitcher",contextHr);
-		if (SUCCEEDED(contextHr))
+		// A default action may create this submenu while executing inside the
+		// parent's disconnectable accessibility context. Retain the root UI
+		// context and marshal the stored proxy there, where WM_GETOBJECT and
+		// normal window teardown will use it.
+		HRESULT captureHr=S_OK;
+		if (m_pParent)
+			m_pAccessibleUiContext=m_pParent->m_pAccessibleUiContext;
+		else
+			captureHr=CoGetObjectContext(IID_IContextCallback,(void**)&m_pAccessibleUiContext);
+		if (!m_pAccessibleUiContext && SUCCEEDED(captureHr))
+			captureHr=E_NOINTERFACE;
+		ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CaptureUiContext",captureHr);
+		if (SUCCEEDED(captureHr))
 		{
-			CreateAccessibleData createData={this};
 			ComCallData callData={};
-			callData.pUserDefined=&createData;
-			HRESULT callbackHr=m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
-			ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.CreateCallback",callbackHr);
-			if (SUCCEEDED(callbackHr))
-			{
-				HRESULT unmarshalHr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&m_pAccessible);
-				ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.Unmarshal",unmarshalHr);
-				if (FAILED(unmarshalHr))
-				{
-					m_pAccessibleContext=NULL;
-				}
-			}
-			else
-			{
-				m_pAccessibleContext=NULL;
-			}
+			callData.pUserDefined=this;
+			HRESULT initializeHr=m_pAccessibleUiContext->ContextCallback(InitializeAccessible,&callData,IID_IAccessible,4,NULL);
+			ExtremeWitnessHr(m_hWnd,L"ExtremeWitness.InitializeUiContext",initializeHr);
 		}
 		SetPropW(m_hWnd,L"ExtremeWitness.HasAccessible",reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(m_pAccessible?2:1)));
 		NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART,m_hWnd,OBJID_CLIENT,CHILDID_SELF);
@@ -4543,6 +4539,28 @@ LRESULT CMenuContainer::OnCreate( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL&
 		s_pFrameworkInputPane->AdviseWithHWND(m_hWnd,this,&m_InputCookie);
 	PlayMenuSound(m_bSubMenu?SOUND_POPUP:SOUND_MAIN);
 	return 0;
+}
+
+HRESULT __stdcall CMenuContainer::InitializeAccessible( ComCallData *pData )
+{
+	CMenuContainer *pMenu=(CMenuContainer*)pData->pUserDefined;
+	ExtremeWitnessContext(pMenu->m_hWnd,L"ExtremeWitness.InitializeContext");
+	HRESULT hr=pMenu->m_pAccessibleContext.CoCreateInstance(CLSID_ContextSwitcher);
+	ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.CreateSwitcher",hr);
+	if (FAILED(hr)) return hr;
+	CreateAccessibleData createData={pMenu};
+	ComCallData callData={};
+	callData.pUserDefined=&createData;
+	hr=pMenu->m_pAccessibleContext->ContextCallback(CreateAccessible,&callData,IID_IAccessible,4,NULL);
+	ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.CreateCallback",hr);
+	if (SUCCEEDED(hr))
+	{
+		hr=CoGetInterfaceAndReleaseStream(createData.pStream,IID_IAccessible,(void**)&pMenu->m_pAccessible);
+		ExtremeWitnessHr(pMenu->m_hWnd,L"ExtremeWitness.Unmarshal",hr);
+	}
+	if (FAILED(hr))
+		pMenu->m_pAccessibleContext=NULL;
+	return hr;
 }
 
 HRESULT __stdcall CMenuContainer::CreateAccessible( ComCallData *pData )
@@ -6258,6 +6276,7 @@ LRESULT CMenuContainer::OnDestroy( UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL
 		m_pAccessibleContext=NULL;
 		m_pAccessible=NULL;
 	}
+	m_pAccessibleUiContext=NULL;
 	if (m_pDropTargetHelper && m_pDragObject)
 	{
 		m_pDropTargetHelper->DragLeave();
