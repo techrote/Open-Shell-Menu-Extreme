@@ -188,6 +188,15 @@ static HWND Popup(DWORD process)
     EnumWindows(FindPopup,reinterpret_cast<LPARAM>(&query));
     return query.window;
 }
+static bool HasKeyboardFocus(const Child &child,HWND window)
+{
+    DWORD owner=0,foreground=0;
+    DWORD thread=GetWindowThreadProcessId(window,&owner);
+    GetWindowThreadProcessId(GetForegroundWindow(),&foreground);
+    GUITHREADINFO info={sizeof(info)};
+    return owner==child.pid && foreground==child.pid && thread
+        && GetGUIThreadInfo(thread,&info) && info.hwndFocus==window;
+}
 static void RequireForeground(const Child &child)
 {
     DWORD process=0;GetWindowThreadProcessId(GetForegroundWindow(),&process);
@@ -201,6 +210,36 @@ static void KeyboardEscape(const Child &child)
     input[0].ki.wVk=input[1].ki.wVk=VK_ESCAPE;
     input[1].ki.dwFlags=KEYEVENTF_KEYUP;
     Require(SendInput(2,input,sizeof(INPUT))==2,"Native context-menu Escape input was not delivered.");
+}
+
+static void KeepOpenCommand(const Child &child,HWND window)
+{
+    RequireForeground(child);
+    Require(HasKeyboardFocus(child,window),"Keep-open command requires actual root-menu keyboard focus.");
+    Require((GetAsyncKeyState(VK_SHIFT)&0x8000)==0 && (GetAsyncKeyState(VK_CONTROL)&0x8000)==0
+        && (GetAsyncKeyState(VK_MENU)&0x8000)==0,"Keep-open diagnostic refuses an already held modifier.");
+    struct ReleaseOwnedKeys
+    {
+        bool released=false;
+        ~ReleaseOwnedKeys()
+        {
+            if(released)return;
+            INPUT release[2]={};
+            release[0].type=release[1].type=INPUT_KEYBOARD;
+            release[0].ki.wVk=VK_RETURN;release[1].ki.wVk=VK_SHIFT;
+            release[0].ki.dwFlags=release[1].ki.dwFlags=KEYEVENTF_KEYUP;
+            SendInput(2,release,sizeof(INPUT));
+        }
+    } keys;
+    INPUT input[4]={};
+    for(auto &value:input)value.type=INPUT_KEYBOARD;
+    input[0].ki.wVk=VK_SHIFT;
+    input[1].ki.wVk=input[2].ki.wVk=VK_RETURN;
+    input[3].ki.wVk=VK_SHIFT;
+    input[2].ki.dwFlags=input[3].ki.dwFlags=KEYEVENTF_KEYUP;
+    const UINT delivered=SendInput(4,input,sizeof(INPUT));
+    keys.released=delivered==4;
+    Require(keys.released,"Native Shift+Enter sequence was not delivered completely.");
 }
 
 static void Capture(const Child &child,HWND window,const fs::path &output,const std::wstring &scenario,
@@ -237,9 +276,12 @@ static void ConfigureFixture(const Scenario &scenario,const fs::path &directory,
     for(const wchar_t *folder:{L"Menu",L"Programs",L"Empty"})fs::create_directories(g_Fixtures/folder);
     for(const wchar_t *folder:{L"Alpha category",L"Beta category",L"Gamma category"})
         fs::create_directory(g_Fixtures/L"Programs"/folder);
-    ExtremeSearchRegression::Shortcut(g_Fixtures/L"Programs"/L"Harmless action.lnk",ExtremeSearchRegression::kBeta,sentinel);
+    // Beta is exclusive to the split label command. Any other executable path
+    // writes Alpha so a misrouted Enter cannot masquerade as the intended action.
+    const fs::path otherSentinel=sentinel.parent_path()/L"alpha.json";
+    ExtremeSearchRegression::Shortcut(g_Fixtures/L"Programs"/L"Harmless action.lnk",ExtremeSearchRegression::kAlpha,otherSentinel);
     for(const wchar_t *name:{L"Atlas reference",L"Keyboard reference",L"Layout reference"})
-        ExtremeSearchRegression::Shortcut(g_Fixtures/L"Menu"/(std::wstring(name)+L".lnk"),ExtremeSearchRegression::kBeta,sentinel);
+        ExtremeSearchRegression::Shortcut(g_Fixtures/L"Menu"/(std::wstring(name)+L".lnk"),ExtremeSearchRegression::kAlpha,otherSentinel);
     Configure(scenario.theme,0,scenario.style,96);
     RegistryKey settings(L"Software\\OpenShell\\StartMenu\\Settings");
     WriteDword(settings.key,L"MenuDelay",10000);
@@ -300,8 +342,9 @@ static int RunSplitRegression(const fs::path &reportPath)
         Pair normal,label,arrow;
         RECT comparisonRect={};
         bool normalObserved=false,labelFocused=false,arrowFocused=false,cascadeOpened=false,cascadeClosed=false;
-        bool contextOpened=false,contextDismissed=false,defaultAction=false,childClosed=false;
-        fs::path directory=run.path/scenario.name,sentinel=directory/L"beta.json";
+        bool contextOpened=false,contextDismissed=false,keepOpenCommand=false,menuRetained=false,childClosed=false;
+        bool navigationClean=false,unrelatedAlpha=false;
+        fs::path directory=run.path/scenario.name,sentinel=directory/L"beta.json",otherSentinel=directory/L"alpha.json";
         std::wstring adversePath;
         try
         {
@@ -352,7 +395,7 @@ static int RunSplitRegression(const fs::path &reportPath)
             item=WaitItem(child,window,kSplit);
             cascadeOpened=cascade.windows.size()>=2 && (item.state&STATE_SYSTEM_EXPANDED)!=0;
             Require(cascadeOpened,"Forward key did not open the native split folder.");
-            Require(!fs::exists(sentinel),"Folder navigation executed the split label command.");
+            Require(!fs::exists(sentinel) && !fs::exists(otherSentinel),"Folder navigation executed a fixture command.");
             Capture(child,submenu,reportPath.parent_path(),scenario.name,L"cascade",captures,captureCount,&cascade.windows);
             PostKey(child,submenu,VK_ESCAPE);
             ULONGLONG started=GetTickCount64();
@@ -361,7 +404,7 @@ static int RunSplitRegression(const fs::path &reportPath)
                 RequireOwned(child,window);
                 Item current;
                 if(!IsWindow(submenu) && Inspect(window,kSplit,current) && (current.state&STATE_SYSTEM_FOCUSED)
-                    && !(current.state&STATE_SYSTEM_EXPANDED)) { cascadeClosed=true;break; }
+                    && !(current.state&STATE_SYSTEM_EXPANDED) && HasKeyboardFocus(child,window)) { cascadeClosed=true;break; }
                 Sleep(25);
             }
             Require(cascadeClosed,"Escape did not close the native cascade and restore parent focus.");
@@ -383,23 +426,30 @@ static int RunSplitRegression(const fs::path &reportPath)
             {
                 RequireOwned(child,window);
                 Item current;
-                if(!Popup(child.pid) && Inspect(window,kSplit,current) && (current.state&STATE_SYSTEM_FOCUSED))
+                if(!Popup(child.pid) && Inspect(window,kSplit,current) && (current.state&STATE_SYSTEM_FOCUSED)
+                    && HasKeyboardFocus(child,window))
                     { contextDismissed=true;break; }
                 Sleep(25);
             }
             Require(contextDismissed,"Keyboard Escape did not dismiss native context menu and restore focus.");
-            Require(!fs::exists(sentinel),"Context-menu cancellation executed a command.");
+            navigationClean=!fs::exists(sentinel) && !fs::exists(otherSentinel);
+            Require(navigationClean,"Context-menu cancellation executed a fixture command.");
 
             WaitItem(child,window,kSplit,true);
-            PostKey(child,window,VK_RETURN);
+            // Existing Shift+Enter behavior keeps the menu alive while its custom
+            // command worker runs. This is deliberately not a plain-Enter pass.
+            KeepOpenCommand(child,window);
             started=GetTickCount64();
             while(GetTickCount64()-started<10000)
             {
+                if(fs::exists(otherSentinel))break;
                 if(ExtremeSearchRegression::ReadSmall(sentinel)==ExtremeSearchRegression::Observation(ExtremeSearchRegression::kBeta))
-                    { defaultAction=true;break; }
+                    { keepOpenCommand=true;break; }
                 Sleep(25);
             }
-            Require(defaultAction,"Enter did not activate the exact source-bound harmless sentinel.");
+            Require(keepOpenCommand,"Shift+Enter did not activate the exclusive source-bound Beta sentinel.");
+            RequireOwned(child,window);
+            menuRetained=true;
         }
         catch(const std::exception &exception) { error=exception.what(); }
         if(child.process)
@@ -428,14 +478,23 @@ static int RunSplitRegression(const fs::path &reportPath)
             childClosed=CloseChild(child);
             if(!childClosed && error.empty())error="The exact native split child did not retire cleanly.";
         }
+        unrelatedAlpha=fs::exists(otherSentinel);
+        if(unrelatedAlpha)
+        {
+            keepOpenCommand=false;
+            if(error.empty())error="An unrelated Alpha fixture was activated instead of only the split label.";
+        }
         if(caseCount++)scenarios<<',';
         scenarios<<"{\"scenario\":"<<ExtremeEvidence::Quote(scenario.name)<<",\"theme\":"<<ExtremeEvidence::Quote(kThemes[scenario.theme])
             <<",\"style\":"<<scenario.style<<",\"dpi\":96,\"mode\":"<<ExtremeEvidence::Quote(scenario.system?"system-colours":scenario.gradient?"gradient":"flat")
             <<",\"normalObserved\":"<<(normalObserved?"true":"false")<<",\"labelFocused\":"<<(labelFocused?"true":"false")
             <<",\"arrowFocused\":"<<(arrowFocused?"true":"false")<<",\"cascadeOpened\":"<<(cascadeOpened?"true":"false")
             <<",\"cascadeClosed\":"<<(cascadeClosed?"true":"false")<<",\"contextOpened\":"<<(contextOpened?"true":"false")
-            <<",\"contextDismissed\":"<<(contextDismissed?"true":"false")<<",\"defaultActionObserved\":"<<(defaultAction?"true":"false")
+            <<",\"contextDismissed\":"<<(contextDismissed?"true":"false")<<",\"keepOpenCommandObserved\":"<<(keepOpenCommand?"true":"false")
+            <<",\"menuRetainedForCommand\":"<<(menuRetained?"true":"false")
             <<",\"nativeChildClosed\":"<<(childClosed?"true":"false")
+            <<",\"noSentinelsDuringNavigation\":"<<(navigationClean?"true":"false")
+            <<",\"unrelatedAlphaActivated\":"<<(unrelatedAlpha?"true":"false")
             <<",\"comparisonRect\":["<<comparisonRect.left<<','<<comparisonRect.top<<','<<comparisonRect.right<<','<<comparisonRect.bottom<<']'
             <<",\"screenColorrefs\":{\"normal\":["<<normal.label<<','<<normal.arrow<<"],\"label\":["<<label.label<<','<<label.arrow
             <<"],\"arrow\":["<<arrow.label<<','<<arrow.arrow<<"]}"
@@ -461,7 +520,9 @@ static int RunSplitRegression(const fs::path &reportPath)
     report<<"{\"schemaVersion\":1,\"sourceCommit\":"<<ExtremeEvidence::Quote(EXTREME_SOURCE_ID)
         <<",\"qualification\":\"native no-hook menu, MSAA, Win32 navigation and screen pixels; not physical keyboard or shell qualification\""
         <<",\"contextInput\":\"WM_CONTEXTMENU(-1,-1); foreground-PID-verified SendInput Escape; no context verb selected\""
-        <<",\"fixtureAction\":\"existing source-bound Beta sentinel; immediate exit; no dialog or shutdown action\""
+        <<",\"fixtureAction\":\"upstream Shift+Enter keeps no-hook host alive; exclusive source-bound Beta split-label sentinel; other executables Alpha; immediate exit\""
+        <<",\"plainEnterQualified\":false"
+        <<",\"keyboardFocusMethod\":\"GetGUIThreadInfo hwndFocus equals the exact root menu; foreground PID also matches\""
         <<",\"expectedScenarios\":4,\"expectedCaptures\":16,\"fixtureValuesRestored\":"<<(restored?"true":"false")
         <<",\"fixtureFilesRemoved\":"<<(removed?"true":"false")<<",\"pointerRestored\":"<<(pointerRestored?"true":"false")
         <<",\"scenarios\":["<<scenarios.str()<<"],\"captures\":["<<captures.str()<<"],\"failures\":["<<failures.str()<<"]}";

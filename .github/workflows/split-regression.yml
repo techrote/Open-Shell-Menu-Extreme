@@ -58,11 +58,13 @@ jobs:
           if ($exit -ne 0 -or @($report.failures).Count -ne 0) { throw 'Native split interactions failed; retain all adverse evidence.' }
           if ($report.expectedScenarios -ne 4 -or @($report.scenarios).Count -ne 4 -or $report.expectedCaptures -ne 16 -or @($report.captures).Count -ne 16) { throw 'Incomplete native split matrix.' }
           if (!$report.fixtureValuesRestored -or !$report.fixtureFilesRemoved -or !$report.pointerRestored) { throw 'Native split fixture cleanup failed.' }
+          if ($report.plainEnterQualified -ne $false) { throw 'Keep-open regression must not claim a plain-Enter pass.' }
           $names = @('split-workshop-classic1-gradient','split-foundry-classic2-gradient','split-slate-win7-flat','split-workshop-win7-system')
-          $flags = @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','defaultActionObserved','nativeChildClosed','passed')
+          $flags = @('normalObserved','labelFocused','arrowFocused','cascadeOpened','cascadeClosed','contextOpened','contextDismissed','keepOpenCommandObserved','menuRetainedForCommand','nativeChildClosed','noSentinelsDuringNavigation','passed')
           $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
           foreach ($case in $report.scenarios) {
             if ($case.scenario -cnotin $names -or !$seen.Add($case.scenario)) { throw 'Unexpected or duplicate native split scenario.' }
+            if ($case.unrelatedAlphaActivated -ne $false) { throw 'An unrelated executable fixture was activated.' }
             foreach ($flag in $flags) { if ($case.$flag -ne $true) { throw "Split state failed: $($case.scenario) / $flag" } }
           }
           Add-Type -AssemblyName System.Drawing
