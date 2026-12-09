@@ -210,7 +210,14 @@ void CMenuContainer::ExecuteCommand( const wchar_t *command, bool bElevated, boo
 	}
 	else
 	{
-		CreateThread(NULL,0,ExecuteCommandThread,_wcsdup(command),0,NULL);
+		// UXUI-Extreme: the worker owns a successful argument; the caller owns its handle.
+		wchar_t *copy=_wcsdup(command);
+		if (!copy) return;
+		HANDLE thread=CreateThread(NULL,0,ExecuteCommandThread,copy,0,NULL);
+		if (thread)
+			CloseHandle(thread); // Release the caller's handle without waiting for the worker.
+		else
+			free(copy);
 	}
 }
 

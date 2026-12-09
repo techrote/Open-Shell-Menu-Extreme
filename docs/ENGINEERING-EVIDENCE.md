@@ -68,6 +68,21 @@ The strengthened [dded198e control, run 48205093686](https://github.com/techrote
 
 A separate [instrumented ordinary-Enter source 5feefcba, run 48206158916](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206158916) again failed all four sentinels. In each case thread creation, worker COM initialization and the pre-ShellExecuteEx observation succeeded. The host completed menu/managers/OLE teardown and returned before any post-ShellExecuteEx or worker-return record; the exact child exited zero. This places the observed failure inside the launch interval, before the worker call returns. Launch flags, waits and command behavior were unchanged in this diagnostic. It does not establish that every external launch path has the same cause or that a different API flag alone would fix host retirement.
 
+## Asynchronous command-handle ownership
+
+The unchanged native observer ran four warmup and 48 measured Shift+Enter commands in a single persistent Foundry/Windows 7 menu, with a fresh source-bound Beta sentinel for each command and no unrelated Alpha. MenuFadeSpeed=0 is a fixture setting that excludes the separate fade worker. Handle counts are sampled from the exact menu process after five stable observations; these observer waits do not change product timing.
+
+| Source and native run | After warmup → after 48 commands | Round deltas | Result |
+|---|---|---|---|
+| [Unrepaired e2d0b162, run 48206538524](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206538524) | 580 → 629, net +49 | +17, +16, +16 | Expected native handle-contract FAIL; all command ownership and cleanup checks pass |
+| [Ownership-only 3675e543, run 48208544166](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48208544166) | 576 → 577, net +1 | +1, 0, 0 | Native bounded-handle contract PASS; all command ownership and cleanup checks pass |
+
+The source-held difference is argument/returned-thread-handle ownership in MenuCommands.cpp. Allocation failure returns without starting a worker; failed thread creation frees the unconsumed copy; successful creation releases the caller's HANDLE without waiting for or terminating the worker. The worker's command bytes, flags, COM setup and asynchronous behavior are unchanged. Both runs observe all 52 intended activations and complete registry/file/pointer/child cleanup. The 48-handle growth difference matches the 48 returned handles now closed; the other one-handle change is not attributed.
+
+[RED artifact 16238837769](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48206538524/artifacts/16238837769) has ZIP SHA-256 c1f0e0498bedfad6634d1160aa15ad1439df23455161668f161072b1d888f9a0. [GREEN artifact 16240020937](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48208544166/artifacts/16240020937) has ZIP SHA-256 2ba9f60b2cb1c303ea2057e05575902a807dd0381d45e18ee4435721daa72ebc. The RED workflow itself succeeds only when it records the intended native failure and verifies the unrelated contracts; that workflow status is not a native PASS. An earlier observer preparation checkpoint is not used as the causal result.
+
+The regression does not fault-inject allocation/CreateThread failure or qualify every command type, shell cache, animation worker or installed-session lifetime. Ordinary-Enter host retirement is investigated separately; the handle repair does not claim to fix it.
+
 ## What the captures contain
 
 The images come from real compiled Open-Shell windows captured with GDI. An evaluator-owned native `#303030` backdrop covers otherwise unrelated desktop content between cascades. It is a real temporary window behind the captured menus, not a painted edit to a screenshot. Its process, position and Z-order are checked, and it is retired afterward.

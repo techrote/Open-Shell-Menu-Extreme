@@ -38,6 +38,12 @@ The fork prepares query tokens once instead of repeating query tokenization for 
 
 Shutdown signals exit before joining workers and does not wait for handles that were never created. A third-party shell/provider call can still block inside Windows COM; forcibly freeing state under a live worker would be unsafe. The physical protocol covers slow providers and Explorer lifecycle behavior.
 
+## Command-worker handle ownership
+
+The asynchronous command worker retains its existing scheduling, launch flags and COM setup. The caller now checks the copied argument allocation, closes its returned thread handle after successful creation, and frees the unconsumed argument if creation fails. Closing that handle does not wait for or terminate the worker. This is a small ownership correction in MenuCommands.cpp, not a new launcher or execution queue.
+
+The same native observer measured 48 commands after four warmups in one persistent menu. The original source grew by 49 handles (+17/+16/+16 per round); the ownership-only candidate grew by one (+1/0/0), with exact command sentinels and cleanup in both. The 48-handle difference matches the 48 returned thread handles now closed; the remaining one is not attributed. Fault injection and other shell/cache lifetimes remain outside this bounded regression.
+
 ## Accessibility context ownership
 
 A native MSAA default action can create a submenu inside its parent's COM context. The fork stores a standard Global Interface Table registration cookie and resolves/releases a local proxy for each WM_GETOBJECT request. It clears the cookie before popup-end notification and teardown, so a reentrant request cannot resolve a dying menu. Native UI message dispatch serializes Get/Revoke ownership; no deferred row identity, parent window retention or extra outer context callback is introduced.

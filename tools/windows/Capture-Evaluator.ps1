@@ -108,7 +108,7 @@ function Stop-EvaluatorProcesses {
     }
 }
 $qualification = [ordered]@{
-    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false;workbench=$false;split=$false}
+    gates = [ordered]@{skins=$false;captures=$false;search=$false;presets=$false;explorer=$false;accessibility=$false;workbench=$false;split=$false;commands=$false}
     failures = New-Object 'System.Collections.Generic.List[object]'
     images = @()
     searchScenarios = 0
@@ -119,6 +119,7 @@ $qualification = [ordered]@{
     workbenchImages = @()
     splitScenarios = 0
     splitImages = @()
+    commandCount = 0
 }
 function Invoke-QualificationGate {
     param([string]$Name, [scriptblock]$Body)
@@ -420,6 +421,44 @@ try {
         }
         if ($splitNames.Count -ne 4 -or $splitStates.Count -ne 16 -or $splitPaths.Count -ne 16) { throw 'Native split image coverage is incomplete.' }
     }
+    Invoke-QualificationGate -Name 'commands' -Body {
+        $commandPath = Join-Path $output 'command-handle-regression.json'
+        $commandExit = Invoke-Evaluator -Arguments ('--command-handle-regression "' + $commandPath + '"') -TimeoutMs 240000
+        $commands = Get-Content -LiteralPath $commandPath -Raw | ConvertFrom-Json
+        Assert-ReportSource -Report $commands -Name 'command-handle-regression.json'
+        $qualification.commandCount = $commands.commandsCompleted
+        if ($commandExit -ne 0) { throw "Native command-handle regression failed (exit $commandExit)." }
+        if ($commands.schemaVersion -ne 1 -or $commands.expectedWarmups -ne 4 -or $commands.warmupsCompleted -ne 4 -or $commands.expectedCommands -ne 48 -or $commands.commandsCompleted -ne 48 -or $commands.expectedRounds -ne 3 -or $commands.roundsCompleted -ne 3 -or @($commands.rounds).Count -ne 3 -or @($commands.observations).Count -ne 52 -or @($commands.failures).Count) { throw 'Native command-handle evidence is incomplete.' }
+        foreach ($field in @('commandContractPassed','contractPassed','nativeChildClosed','fixtureValuesRestored','fixtureFilesRemoved','pointerRestored')) {
+            if ($commands.$field -ne $true) { throw "Native command-handle regression failed $field." }
+        }
+        if ($commands.unrelatedAlphaActivated -ne $false -or $commands.plainEnterQualified -ne $false -or $commands.menuFadeSpeedFixture -ne 0 -or $commands.allowedNetGrowth -ne 4 -or $commands.repeatedGrowth -ne $false -or $commands.processId -le 0) { throw 'Native command-handle ownership or measurement scope changed.' }
+        if ($commands.initialHandles -lt 0 -or $commands.postWarmupHandles -lt 0 -or $commands.afterHandles -lt 0 -or $commands.netGrowth -ne ($commands.afterHandles-$commands.postWarmupHandles) -or $commands.netGrowth -gt 4) { throw 'Native repeated commands retain excessive process handles after warmup.' }
+        $roundIds = New-Object 'System.Collections.Generic.HashSet[int]'
+        $previous = $commands.postWarmupHandles
+        $deltaSum = 0
+        foreach ($round in $commands.rounds) {
+            if ($round.round -notin @(1,2,3) -or !$roundIds.Add([int]$round.round) -or $round.round -ne ($roundIds.Count) -or $round.commands -ne 16 -or $round.before -ne $previous -or $round.after -lt 0 -or $round.delta -ne ($round.after-$round.before)) { throw 'Native command-handle round accounting is inconsistent.' }
+            $previous = $round.after
+            $deltaSum += $round.delta
+        }
+        if ($previous -ne $commands.afterHandles -or $deltaSum -ne $commands.netGrowth) { throw 'Native command-handle totals disagree with measured rounds.' }
+        $observationIds = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($row in $commands.observations) {
+            if ($row.exactSentinel -ne $true -or $row.menuRetained -ne $true -or $row.handles -lt 0) { throw 'Native repeated command did not activate its exclusive sentinel in the persistent menu.' }
+            if ($row.phase -ceq 'warmup') {
+                if ($row.index -notin @(1,2,3,4) -or !$observationIds.Add("warmup/$($row.index)")) { throw 'Native command warmup coverage is invalid.' }
+                if ($row.index -eq 4 -and $row.handles -ne $commands.postWarmupHandles) { throw 'Native post-warmup handle count disagrees.' }
+            } elseif ($row.phase -ceq 'measured') {
+                if ($row.round -notin @(1,2,3) -or $row.index -notin @(1..16) -or !$observationIds.Add("measured/$($row.round)/$($row.index)")) { throw 'Native measured command coverage is invalid.' }
+                if ($row.index -eq 16) {
+                    $round = @($commands.rounds | Where-Object { $_.round -eq $row.round })
+                    if ($round.Count -ne 1 -or $row.handles -ne $round[0].after) { throw 'Native final observation and round handle count disagree.' }
+                }
+            } else { throw 'Unknown native command observation phase.' }
+        }
+        if ($observationIds.Count -ne 52) { throw 'Native command observation coverage is incomplete.' }
+    }
     & (Join-Path $package 'Verify-Package.ps1') -PackageRoot $package -ExpectedSource $manifest.source.commit | Out-Null
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
@@ -445,6 +484,8 @@ try {
         nativeSplitInteractionPassed=$qualification.gates.split
         nativeSplitInteractionScenarios=$qualification.splitScenarios
         splitImages=$qualification.splitImages
+        nativeCommandHandleRegressionPassed=$qualification.gates.commands
+        nativeCommandHandleCommands=$qualification.commandCount
         nativePresetRegressionPassed=$qualification.gates.presets
         nativePresetScenarios=$qualification.presetScenarios
         nativeSearchRegressionPassed=$qualification.gates.search
@@ -457,7 +498,7 @@ try {
     Write-Host "Validated $($qualification.images.Count) menu/settings, $($qualification.workbenchImages.Count) workbench and $($qualification.splitImages.Count) split-state native captures for $($manifest.source.commit)."
 } finally {
     # Retain machine-readable adverse reports in logs as well as the artifact.
-    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'workbench-regression.json', 'split-regression.json', 'capture-checks.json')) {
+    foreach ($name in @('guard-probe.json', 'dll-guard-probe.json', 'skin-probe.json', 'capture-report.json', 'search-regression.json', 'preset-regression.json', 'explorer-regression.json', 'accessibility-regression.json', 'workbench-regression.json', 'split-regression.json', 'command-handle-regression.json', 'capture-checks.json')) {
         $file = Join-Path $output $name
         if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -lt 1048576) {
             try {

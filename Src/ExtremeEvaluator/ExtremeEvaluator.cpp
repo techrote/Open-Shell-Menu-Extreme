@@ -575,6 +575,7 @@ struct ParkedPointer
 
 // UXUI-Extreme: actual split-control rendering, navigation and isolated command evidence.
 #include "ExtremeSplitRegression.h"
+#include "ExtremeCommandHandleRegression.h"
 
 struct Scenario
 {
@@ -1032,6 +1033,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show)
         else if(args.size()==2 && args[0]==L"--explorer-regression") code=RunExplorerRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--accessibility-regression") code=RunAccessibilityRegression(fs::path(args[1]));
         else if(args.size()==2 && args[0]==L"--split-regression") code=RunSplitRegression(fs::path(args[1]));
+        else if(args.size()==2 && args[0]==L"--command-handle-regression") code=RunCommandHandleRegression(fs::path(args[1]));
         else if(args.size()==3 && args[0]==L"--explorer-fixture-case") code=RunExplorerFixtureCase(args[1],fs::path(args[2]));
         else if(args.size()==3 && args[0]==L"--fixture-sentinel") code=WriteSearchFixtureSentinel(args[1].c_str(),fs::path(args[2]));
         else if(args.size()==1 && args[0]==L"--explorer-settings") code=ExplorerSettings();
