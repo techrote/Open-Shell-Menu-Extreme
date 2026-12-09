@@ -49,6 +49,30 @@ The search-icon atlas deliberately retains the upstream fixed layout: five 16 px
 
 Mixed-DPI monitor moves, RTL, text scaling independent of display scaling, screen-reader use and high-contrast theme transitions still require explicit Windows observations. Upstream menu-shadow behavior is not expanded by these skins; the collection's rectangular opaque panels have shadow disabled.
 
+## Native loader corrections and regression evidence
+
+The native evaluator calls the real **MenuSkin::LoadMenuSkin** path with resource loading. Its positive matrix contains 480 resource, palette, variation, option and DPI assertions. A separate 1,344-call load/reset exercise warms the complete family/style/variation/DPI matrix, then repeats it three times; it samples GDI objects only after each skin has been reset and destroyed. This separates initial item-manager icon caching from sustained growth.
+
+Two upstream loader defects were first reproduced in a native Windows witness and then corrected:
+
+- The cache identity omitted the requested menu style and resource-loading flags. Reusing one object could return Classic-one-column data for Classic-two-column or All Programs, or return metadata without resources for a resource-loading request. The identity now includes both inputs; matching requests retain the existing cache behavior.
+- If a mask bitmap failed to load after its base bitmap had loaded, the unowned base bitmap was lost on the error return. That failure path now releases it before returning.
+
+The negative-resource regression copies a compiled skin to a fresh GUID-named fixture inside the disposable evaluator, patches only the copied SKIN text to request an existing base bitmap and an absent mask, and makes 64 measured native failure attempts after one warmup. It checks the actual missing-mask error, GDI change and deletion of the fresh fixture. The original six compiled skins are never modified, and no broken skin is shipped.
+
+| Native witness | Before correction | After correction |
+|---|---:|---:|
+| Reused-object style/metadata/resource cases | 24 failures in 54 | 0 failures in 54 |
+| Missing-mask failure cases | 64 expected failures | 64 expected failures |
+| GDI change during those 64 failure attempts | +64 objects | 0 objects |
+| Successful-load matrix after warmup | 260 / 260 / 260 / 260 | 260 / 260 / 260 / 260 |
+| GDI objects after closing managers | 108 | 43 |
+| Fresh negative fixture deleted | Yes | Yes |
+
+The before-correction source is [d1e0ca00](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/d1e0ca00ab4052326491591645edf252b2dba0fb), [native run 48191547082](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48191547082), artifact **16232291431**. The corrected source is [2e42c693](https://github.com/techrote/Open-Shell-Menu-Extreme/commit/2e42c6938500cf23f0024e8844de156a03285e0b), [native run 48192524816](https://github.com/techrote/Open-Shell-Menu-Extreme/actions/runs/48192524816), artifact **16230774130**. The second run also passed the original 19 native capture scenarios. These historical diagnostic branches contain a temporary branch-only workflow; that workflow is excluded from the integrated feature.
+
+These are observations from a Windows Server 2022 hosted runner, not normative handle counts for every Windows installation. The runtime gate allows four objects per measured round for background activity and fails growth beyond that allowance in every repeated round. It is a bounded regression check; physical shell startup, long-running operation, graphics-driver behavior and owner acceptance remain separate qualifications. Each final evaluator must supply evidence whose source ID matches its own build.
+
 ## Reproducible developer build
 
 The owner receives the source-matched Windows evaluator artifact. These commands document the developer and CI build route, not a request that the owner compile the project.
@@ -78,9 +102,50 @@ Ordinary upstream skin projects and the main solution are unchanged by this coll
 
 [appearance-v1.schema.json](contracts/appearance-v1.schema.json) and [the example document](contracts/appearance-v1.example.json) define a **data-only v1 proposal** for future appearance exchange. This mission does not add a RetroBar importer, a filesystem watcher, a synchronization service or any write to RetroBar. It does not turn an appearance file into executable instructions.
 
-The proposed exchange document records semantic sRGB colours, a named family/colourway, requested font family and point size, density, border weight, texture intent and gradient preference. It carries no commands, registry paths, executables, installation targets, network URLs, font binaries or ambient machine-specific paths. Future consumers must impose a 64 KiB input limit and use the bundled schema without fetching remote references. They must reject unknown versions and unsupported family/texture choices, retain the previous configuration on failure, preview the resolved mapping and require an explicit apply action. Extensions are bounded metadata, never instructions.
+The proposed exchange document records semantic sRGB colours, a named family/colourway, requested font family and point size, density, border weight, texture intent and gradient preference. It defines no fields for commands, registry paths, executables, installation targets, network URLs, font binaries or ambient machine-specific paths. Names and extension strings remain inert metadata. Future consumers must impose a 64 KiB input limit and use the bundled schema without fetching remote references. They must reject unknown versions and unsupported family/texture choices, retain the previous configuration on failure, preview the resolved mapping and require an explicit apply action. Extensions are bounded metadata, never instructions.
 
 **Native colour order is different:** the exchange uses **#RRGGBB**. Open-Shell's serialized **OPTION_COLOR** value is a **BBGGRR COLORREF**, without '#'. For example, exchange '#123456' corresponds to native '563412'. The generator and tests enforce this conversion. An exchange consumer must not paste sRGB hex into SkinOptions without converting it.
+
+### Font units and resolved appearance
+
+**typography.menuSizePt is a point size.** A future WPF consumer must convert it to device-independent units with **FontSize = menuSizePt × 96 / 72**. The supported sizes map as follows:
+
+| Contract point size | WPF FontSize in device-independent units |
+|---|---|
+| 9 pt | 12 |
+| 10 pt | 13.333... |
+| 12 pt | 16 |
+
+Microsoft documents an unqualified WPF [Control.FontSize](https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.control.fontsize) in units of 1/96 inch and a point as 96/72 of those units. Copying the integer 10 into WPF FontSize would therefore change the intended size.
+
+For a new Win32 font adapter using MM_TEXT, Microsoft's [CreateFontW reference](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createfontw) gives the reference character-height conversion **-MulDiv(menuSizePt, dpi, 72)**. Negative height requests the character height rather than the complete cell height. This is a unit contract, not a claim that the existing Open-Shell loader calls that formula: [MenuSkin::LoadSkinFont](../Src/StartMenu/StartMenuDLL/SkinManager.cpp) retains upstream scaling followed by integer truncation. With this collection's negative point-size declarations, 10 pt at 120 DPI currently requests -16 logical pixels, while the rounded reference formula yields -17. The mission preserves that behavior. Actual font substitution, metrics, text scaling and rasterization require native preview; matching nominal points does not guarantee identical glyph bounds in GDI and WPF.
+
+The v1 document describes a static appearance. It does not encode the live **Use Windows system colours** preference. A future exporter must identify any explicitly chosen resolved snapshot, or reject that unsupported intent; it must not silently replace system-colour following with fixed values. The density token **touch** maps to the native **Roomy** choice; it does not claim a qualified physical touch-target size.
+
+### Native option mapping for a future adapter
+
+The existing SkinOptions serialization is newline-separated **NAME=value**. Optional colour/font values are enabled by their presence; omit a colour key to inherit the colourway, rather than writing zero as an unchecked value. Zero is a real black colour. Radio groups must enable one member and clear the other members explicitly.
+
+| Contract field | Existing native keys |
+|---|---|
+| density: compact / comfortable / touch | DENSITY_COMPACT / DENSITY_COMFORTABLE / DENSITY_TOUCH |
+| typography.menuSizePt: 9 / 10 / 12 | TYPE_SMALL / TYPE_MEDIUM / TYPE_LARGE |
+| typography.menuFamily | FONT_FACE |
+| borderWeight: heavy / thin | HEAVY_BORDER=1 / HEAVY_BORDER=0 |
+| texture: none / supported family texture | TEXTURE=0 / TEXTURE=1 |
+| gradients | GRADIENTS=0 or GRADIENTS=1 |
+| colors.surface / secondary | COLOR_SURFACE / COLOR_SECONDARY |
+| colors.text / muted | COLOR_TEXT / COLOR_MUTED |
+| colors.accent / accentText | COLOR_ACCENT / COLOR_ACCENTTEXT |
+| colors.border / newSurface | COLOR_BORDER / COLOR_NEWSURFACE |
+
+The colour keys require the BBGGRR conversion above. Family texture choices remain bounded by the schema; this mapping grants no external image or font-loading capability.
+
+### Proposed consumer transaction
+
+A future consumer should validate a size-bounded document against its bundled schema, resolve supported values and installed fonts, then show a preview and a property-by-property proposed change list. Preview and cancellation must leave active settings unchanged. Applying requires a separate explicit user action and a saved copy of the affected settings. A partial write or validation failure must restore that saved state and retain the prior working appearance. These are requirements for a future adapter, not implemented cross-module behavior in this fork.
+
+The provided example was independently checked with a Draft 2020-12 validator. Negative cases cover unknown version, incompatible family/colourway/texture, an invalid colour representation, font paths, unsupported font size, executable-command fields, nested extensions and excessive extension keys. Runtime input limits and rollback behavior still belong to the future consumer.
 
 The following mapping is an investigated proposal, not a shipped cross-module feature:
 

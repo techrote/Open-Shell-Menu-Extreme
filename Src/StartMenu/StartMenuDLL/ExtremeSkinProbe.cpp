@@ -64,6 +64,167 @@ namespace
         if (count==0 && error!=ERROR_SUCCESS) samplingError=error;
         return count;
     }
+
+    // UXUI-Extreme: exercise repeated use of one object. Fresh-object resource tests
+    // cannot detect a cache key that omits the requested layout or load flags.
+    bool CacheTransitionRegression(const wchar_t *const *names,std::ostringstream &report)
+    {
+        std::ostringstream cases;
+        int count=0,failed=0;
+        const int styles[]={MenuSkin::SKIN_TYPE_CLASSIC1,MenuSkin::SKIN_TYPE_CLASSIC1,
+            MenuSkin::SKIN_TYPE_CLASSIC2,MenuSkin::SKIN_TYPE_CLASSIC2,
+            MenuSkin::SKIN_TYPE_ALL_PROGRAMS,MenuSkin::SKIN_TYPE_CLASSIC1};
+        for (int family=0;family<3;family++)
+            for (int dpi:{96,192})
+            {
+                MenuSkin skin;
+                for (int style:styles)
+                {
+                    bool loaded=skin.LoadMenuSkin(names[family],L"",L"",static_cast<MenuSkin::TSkinType>(style),LOADMENU_RESOURCES,dpi);
+                    bool ok=loaded && skin.SkinType==style && skin.Dpi==dpi
+                        && NativeArrowContract(skin,style,dpi);
+                    if (ok && style!=MenuSkin::SKIN_TYPE_ALL_PROGRAMS)
+                        ok=skin.TwoColumns==(style==MenuSkin::SKIN_TYPE_CLASSIC2);
+                    if (ok && style==MenuSkin::SKIN_TYPE_ALL_PROGRAMS)
+                        ok=skin.Main_bitmap.GetBitmap()==NULL;
+                    if (!ok) failed++;
+                    if (count++) cases<<',';
+                    cases<<"{\"skin\":"<<ExtremeEvidence::Quote(names[family])
+                        <<",\"sequence\":\"reuse-layout\",\"requestedStyle\":"<<style
+                        <<",\"actualStyle\":"<<(loaded?static_cast<int>(skin.SkinType):-1)
+                        <<",\"dpi\":"<<dpi<<",\"loaded\":"<<(loaded?"true":"false")
+                        <<",\"contractPassed\":"<<(ok?"true":"false")<<"}";
+                }
+                MenuSkin flags;
+                for (unsigned int requested:{0u,static_cast<unsigned int>(LOADMENU_RESOURCES),0u})
+                {
+                    bool loaded=flags.LoadMenuSkin(names[family],L"",L"",MenuSkin::SKIN_TYPE_CLASSIC1,requested,dpi);
+                    bool resources=flags.Main_bitmap.GetBitmap()!=NULL
+                        && flags.ItemSettings[MenuSkin::COLUMN1_ITEM].font!=NULL;
+                    bool ok=loaded && flags.SkinType==MenuSkin::SKIN_TYPE_CLASSIC1 && flags.Dpi==dpi
+                        && (requested?resources:!resources);
+                    if (ok && requested) ok=NativeArrowContract(flags,MenuSkin::SKIN_TYPE_CLASSIC1,dpi);
+                    if (!ok) failed++;
+                    if (count++) cases<<',';
+                    cases<<"{\"skin\":"<<ExtremeEvidence::Quote(names[family])
+                        <<",\"sequence\":\"reuse-load-flags\",\"requestedFlags\":"<<requested
+                        <<",\"resourcesPresent\":"<<(resources?"true":"false")
+                        <<",\"dpi\":"<<dpi<<",\"loaded\":"<<(loaded?"true":"false")
+                        <<",\"contractPassed\":"<<(ok?"true":"false")<<"}";
+                }
+            }
+        report<<"{\"method\":\"same MenuSkin object across layouts and metadata/resource requests\","
+            <<"\"resultCount\":"<<count<<",\"failureCount\":"<<failed
+            <<",\"contractPassed\":"<<(failed==0?"true":"false")<<",\"results\":["<<cases.str()<<"]}";
+        return failed==0;
+    }
+
+    struct TemporarySkinCopy
+    {
+        std::wstring path;
+        bool created=false;
+        ~TemporarySkinCopy() { if (created) DeleteFileW(path.c_str()); }
+        bool Remove()
+        {
+            if (!created) return true;
+            if (!DeleteFileW(path.c_str())) return false;
+            created=false;
+            return true;
+        }
+    };
+
+    // The only mutated resource is a freshly copied, GUID-named DLL inside the
+    // disposable evaluator. The original compiled six skins are never opened for writing.
+    bool MissingMaskRegression(std::ostringstream &report,DWORD &samplingError)
+    {
+        TemporarySkinCopy fixture;
+        std::wstring name,stage=L"create-guid",nativeError;
+        DWORD fixtureError=ERROR_SUCCESS,gdiBefore=0,gdiAfter=0;
+        bool patched=false,baseVerified=false,missingVerified=false,warmupFailedAsExpected=false;
+        int expectedFailures=0;
+        const int iterations=64;
+        auto run=[&]() -> bool
+        {
+            GUID guid;
+            HRESULT hr=CoCreateGuid(&guid);
+            if (FAILED(hr)) { fixtureError=static_cast<DWORD>(hr); return false; }
+            wchar_t guidText[40]={0};
+            if (!StringFromGUID2(guid,guidText,_countof(guidText))) { fixtureError=ERROR_INVALID_DATA; return false; }
+            name=std::wstring(L"Extreme Probe Missing Mask ")+guidText;
+            wchar_t skinDirectory[_MAX_PATH]={0};
+            GetSkinsPath(skinDirectory);
+            const std::wstring source=std::wstring(skinDirectory)+L"Extreme Workshop.skin";
+            fixture.path=std::wstring(skinDirectory)+name+L".skin";
+            stage=L"copy-fresh-fixture";
+            if (fixture.path.size()>=_MAX_PATH) { fixtureError=ERROR_FILENAME_EXCED_RANGE; return false; }
+            if (!CopyFileW(source.c_str(),fixture.path.c_str(),TRUE)) { fixtureError=GetLastError(); return false; }
+            fixture.created=true;
+            if (!SetFileAttributesW(fixture.path.c_str(),FILE_ATTRIBUTE_NORMAL)) { fixtureError=GetLastError(); return false; }
+
+            stage=L"verify-resource-identities";
+            HMODULE resources=LoadLibraryExW(fixture.path.c_str(),NULL,LOAD_LIBRARY_AS_DATAFILE|LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+            if (!resources) { fixtureError=GetLastError(); return false; }
+            baseVerified=FindResourceW(resources,MAKEINTRESOURCEW(501),RT_BITMAP)!=NULL;
+            missingVerified=FindResourceW(resources,MAKEINTRESOURCEW(65535),RT_BITMAP)==NULL
+                && FindResourceW(resources,MAKEINTRESOURCEW(65535),L"IMAGE")==NULL;
+            const bool englishSkin=FindResourceExW(resources,L"SKIN",MAKEINTRESOURCEW(1),MAKELANGID(LANG_ENGLISH,SUBLANG_ENGLISH_US))!=NULL;
+            FreeLibrary(resources);
+            if (!baseVerified || !missingVerified || !englishSkin) { fixtureError=ERROR_INVALID_DATA; return false; }
+
+            stage=L"patch-copied-skin-text";
+            HANDLE update=BeginUpdateResourceW(fixture.path.c_str(),FALSE);
+            if (!update) { fixtureError=GetLastError(); return false; }
+            static const wchar_t text[]=L"\xFEFF" L"Version=3\r\nMain_bitmap=501\r\nMain_bitmap_mask=65535\r\n";
+            if (!UpdateResourceW(update,L"SKIN",MAKEINTRESOURCEW(1),MAKELANGID(LANG_ENGLISH,SUBLANG_ENGLISH_US),
+                const_cast<wchar_t*>(text),static_cast<DWORD>(sizeof(text)-sizeof(wchar_t))))
+            {
+                fixtureError=GetLastError();
+                EndUpdateResourceW(update,TRUE);
+                return false;
+            }
+            if (!EndUpdateResourceW(update,FALSE)) { fixtureError=GetLastError(); return false; }
+            patched=true;
+
+            auto expectedFailure=[&]() -> bool
+            {
+                MenuSkin skin;
+                const bool loaded=skin.LoadMenuSkin(name.c_str(),L"",L"",MenuSkin::SKIN_TYPE_CLASSIC1,LOADMENU_RESOURCES,96);
+                nativeError=MenuSkin::s_SkinError;
+                skin.Reset();
+                return !loaded && nativeError.find(L"65535")!=std::wstring::npos;
+            };
+            stage=L"warm-invalid-mask-path";
+            warmupFailedAsExpected=expectedFailure();
+            if (!warmupFailedAsExpected) { fixtureError=ERROR_INVALID_DATA; return false; }
+            gdiBefore=SampleGdiObjects(samplingError);
+            stage=L"repeat-invalid-mask-path";
+            for (int i=0;i<iterations;i++)
+                if (expectedFailure()) expectedFailures++;
+            gdiAfter=SampleGdiObjects(samplingError);
+            stage=L"completed";
+            return expectedFailures==iterations
+                && static_cast<long>(gdiAfter)-static_cast<long>(gdiBefore)<=4;
+        };
+        bool passed=run();
+        const bool cleaned=fixture.Remove();
+        if (!cleaned) { fixtureError=GetLastError(); stage=L"delete-fresh-fixture"; }
+        passed=passed && cleaned && samplingError==ERROR_SUCCESS;
+        report<<"{\"method\":\"copy compiled skin; patch only copied SKIN text to existing bitmap501 plus absent mask65535; native load/reset\","
+            <<"\"fixture\":"<<ExtremeEvidence::Quote(name.c_str())
+            <<",\"fixturePatched\":"<<(patched?"true":"false")
+            <<",\"baseBitmapVerified\":"<<(baseVerified?"true":"false")
+            <<",\"missingMaskVerified\":"<<(missingVerified?"true":"false")
+            <<",\"warmupFailedAsExpected\":"<<(warmupFailedAsExpected?"true":"false")
+            <<",\"iterations\":"<<iterations<<",\"expectedFailures\":"<<expectedFailures
+            <<",\"gdiBefore\":"<<gdiBefore<<",\"gdiAfter\":"<<gdiAfter
+            <<",\"gdiDelta\":"<<static_cast<long>(gdiAfter)-static_cast<long>(gdiBefore)
+            <<",\"allowedGdiGrowth\":4,\"cleanupSucceeded\":"<<(cleaned?"true":"false")
+            <<",\"stage\":"<<ExtremeEvidence::Quote(stage.c_str())<<",\"errorCode\":"<<fixtureError
+            <<",\"nativeError\":"<<ExtremeEvidence::Quote(nativeError.c_str())
+            <<",\"contractPassed\":"<<(passed?"true":"false")<<"}";
+        return passed;
+    }
+
 }
 
 // C ABI is used only by the isolated, separate-process evaluator.
@@ -237,6 +398,19 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         repeatedGrowth=repeatedGrowth
             && static_cast<long>(gdiRounds[round])-static_cast<long>(gdiRounds[round-1])>gdiRoundTolerance;
     }
+    std::ostringstream cacheTransitions,missingMask;
+    bool cacheTransitionsPassed=CacheTransitionRegression(names,cacheTransitions);
+    if (!cacheTransitionsPassed)
+    {
+        if (failCount++) failures<<',';
+        failures<<"{\"check\":\"reused-skin-cache-transitions\",\"reason\":\"layout or metadata/resource request reused incompatible native skin state\"}";
+    }
+    bool missingMaskPassed=MissingMaskRegression(missingMask,gdiSamplingError);
+    if (!missingMaskPassed)
+    {
+        if (failCount++) failures<<',';
+        failures<<"{\"check\":\"invalid-mask-recovery\",\"reason\":\"native bad-mask failure, GDI release, or fresh-fixture cleanup contract failed\"}";
+    }
     CloseManagers(true);
     DWORD gdiAfterManagers=SampleGdiObjects(gdiSamplingError);
     const bool samplesValid=gdiSamplingError==ERROR_SUCCESS;
@@ -264,6 +438,7 @@ extern "C" __declspec(dllexport) int WINAPI ExtremeProbeSkins(const wchar_t *rep
         <<",\"contractPassed\":"<<(lifetimePassed?"true":"false")
         <<",\"limitation\":\"bounded load/reset regression only; background shell caches remain active; physical shell lifecycle is separate\","
         <<"\"rounds\":["<<lifetimeRounds.str()<<"]}"
+        <<",\"cacheTransitions\":"<<cacheTransitions.str()<<",\"invalidMask\":"<<missingMask.str()
         <<",\"results\":["<<results.str()<<"],\"failures\":["<<failures.str()<<"]}";
     if (!ExtremeEvidence::Write(reportPath,report.str())) return 3;
     return failCount?1:0;
